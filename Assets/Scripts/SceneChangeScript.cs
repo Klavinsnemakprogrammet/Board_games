@@ -3,11 +3,17 @@ using System.Collections;
 using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 public class SceneChangeScript : MonoBehaviour
 {
     public SaveLoadScript saveLoadScript;
     public FadeScript fadeScript;
+
+    private void Start()
+    {
+        WireNamedButtons();
+    }
 
     public void CloseGame()
     {
@@ -70,6 +76,50 @@ public class SceneChangeScript : MonoBehaviour
         StartCoroutine(LoadSceneAfterFade("MainMenu"));
     }
 
+    public void ResumeGame()
+    {
+        PauseSceenScript pauseScript = FindFirstObjectByType<PauseSceenScript>(FindObjectsInactive.Include);
+        if (pauseScript == null)
+        {
+            Debug.LogError("Cannot resume because no PauseSceenScript is present in the scene.", this);
+            return;
+        }
+
+        pauseScript.ResumeGame();
+    }
+
+    private void WireNamedButtons()
+    {
+        foreach (Button button in FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (button.onClick.GetPersistentEventCount() > 0)
+            {
+                continue;
+            }
+
+            switch (button.name.Replace(" ", "").Replace("_", "").ToLowerInvariant())
+            {
+                case "resume":
+                    button.onClick.AddListener(ResumeGame);
+                    break;
+                case "mainmenu":
+                    button.onClick.AddListener(LoadMainMenu);
+                    break;
+                case "settings":
+                    button.onClick.AddListener(LoadSettings);
+                    break;
+                case "leaderboard":
+                    button.onClick.AddListener(LoadLeaderboard);
+                    break;
+                case "exit":
+                case "exitbutton":
+                case "quit":
+                    button.onClick.AddListener(ExitGame);
+                    break;
+            }
+        }
+    }
+
     private IEnumerator LoadSceneAfterFade(string sceneName)
     {
         if (fadeScript == null)
@@ -84,7 +134,7 @@ public class SceneChangeScript : MonoBehaviour
 
     IEnumerator Exit()
     {
-        yield return new WaitForSeconds(0.8f);
+        yield return new WaitForSecondsRealtime(0.8f);
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
 #else

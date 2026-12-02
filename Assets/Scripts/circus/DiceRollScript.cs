@@ -40,12 +40,9 @@ public class DiceRollScript : MonoBehaviour
                 
                     if(hit.collider != null && hit.collider.gameObject == this.gameObject)
                     {
-                        if(!firstThrown)
-                        {
-                            firstThrown = true;
-                            RollDice();
-
-                        }
+                        firstThrown = true;
+                        isLanded = false;
+                        RollDice();
                     }
             }
         }
