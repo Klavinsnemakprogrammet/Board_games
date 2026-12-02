@@ -21,6 +21,9 @@ public class DiceRollScript : MonoBehaviour
         rb.isKinematic = true;
         pos = transform.position;
         transform.position = pos;
+        diceFaceNumb = string.Empty;
+        isLanded = false;
+        firstThrown = false;
         transform.rotation = new Quaternion(
         Random.Range(0, 360),
         Random.Range(0, 360),
@@ -40,13 +43,30 @@ public class DiceRollScript : MonoBehaviour
                 
                     if(hit.collider != null && hit.collider.gameObject == this.gameObject)
                     {
-                        firstThrown = true;
-                        isLanded = false;
-                        RollDice();
+                        BeginRoll();
                     }
             }
         }
     }
+
+    public void RollAutomatically()
+    {
+        if (rb == null || !isLanded)
+        {
+            return;
+        }
+
+        BeginRoll();
+    }
+
+    private void BeginRoll()
+    {
+        firstThrown = true;
+        isLanded = false;
+        diceFaceNumb = string.Empty;
+        RollDice();
+    }
+
                 private void RollDice()
                 {
                     rb.isKinematic = false;
@@ -63,9 +83,12 @@ public class DiceRollScript : MonoBehaviour
                         return;
                     }
 
+                    rb.linearVelocity = Vector3.zero;
+                    rb.angularVelocity = Vector3.zero;
                     rb.isKinematic = true;
                     firstThrown = false;
                     isLanded = false;
+                    diceFaceNumb = string.Empty;
                     transform.position = pos;
                 
         }

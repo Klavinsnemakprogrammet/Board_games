@@ -5,20 +5,27 @@ using UnityEngine;
 public class PlayerScript : MonoBehaviour
 {
     private const string PlayerNameTxt = "playernames";
-    private const float StepDuration = 0.25f;
+    private const float StepDuration = 0.65f;
+    private const float CameraMoveDuration = 0.8f;
+    private const float AutomaticRollDelay = 0.75f;
 
     [SerializeField] private GameObject[] playerPrefabs;
-    [SerializeField] private GameObject spawnPoint;
 
     private readonly List<GameObject> players = new List<GameObject>();
     private readonly List<Transform> boardBlocks = new List<Transform>();
     private readonly List<int> playerBlockIndices = new List<int>();
     private DiceRollScript diceRollScript;
+    private Camera boardCamera;
     private Canvas characterCanvas;
     private int currentPlayerIndex;
     private int startingBlockIndex;
+    private Vector3 originalCameraPosition;
+    private Quaternion originalCameraRotation;
+    private Quaternion boardCameraRotation;
+    private float followCameraDistance;
     private bool hasProcessedCurrentRoll;
     private bool isMoving;
+    private bool isReady;
 
     private void Start()
     {
@@ -40,19 +47,52 @@ public class PlayerScript : MonoBehaviour
             return;
         }
 
-        startingBlockIndex = FindStartingBlockIndex();
-        CreatePlayers();
-
         if (diceRollScript == null)
         {
             Debug.LogError("DiceRollScript was not found in the scene.", this);
             enabled = false;
+            return;
         }
+
+        boardCamera = Camera.main;
+        if (boardCamera == null)
+        {
+            Debug.LogError("A MainCamera is required to show the board.", this);
+            enabled = false;
+            return;
+        }
+
+        originalCameraPosition = boardCamera.transform.position;
+        originalCameraRotation = boardCamera.transform.rotation;
+
+        startingBlockIndex = boardBlocks.FindIndex(block => block.name == "Cube1");
+        if (startingBlockIndex < 0)
+        {
+            startingBlockIndex = boardBlocks.FindIndex(block => block.name == "Cube");
+        }
+
+        if (startingBlockIndex < 0)
+        {
+            startingBlockIndex = boardBlocks.FindIndex(block => block.name == "Cube (1)");
+        }
+
+        if (startingBlockIndex < 0)
+        {
+            Debug.LogError("The starting board block named Cube1 was not found.", this);
+            enabled = false;
+            return;
+        }
+
+        CalculateBoardCameraView();
+        CreatePlayers();
+        UpdateCharacterScreenPositions();
+        isReady = true;
+        diceRollScript.SetRollAllowed(currentPlayerIndex == 0);
     }
 
     private void Update()
     {
-        if (diceRollScript == null)
+        if (!isReady || diceRollScript == null)
         {
             return;
         }
@@ -84,7 +124,7 @@ public class PlayerScript : MonoBehaviour
         foreach (Transform sceneTransform in sceneTransforms)
         {
             string blockName = sceneTransform.name;
-            if (blockName != "Cube" && !blockName.StartsWith("Cube ("))
+            if (!IsBoardBlockName(blockName))
             {
                 continue;
             }
@@ -125,23 +165,99 @@ public class PlayerScript : MonoBehaviour
         });
     }
 
-    private int FindStartingBlockIndex()
+    private void CalculateBoardCameraView()
     {
-        Vector3 startPosition = spawnPoint != null ? spawnPoint.transform.position : boardBlocks[0].position;
-        int nearestIndex = 0;
-        float nearestDistance = float.MaxValue;
-
-        for (int i = 0; i < boardBlocks.Count; i++)
+        Bounds boardBounds = new Bounds(boardBlocks[0].position, Vector3.zero);
+        foreach (Transform block in boardBlocks)
         {
-            float distance = (boardBlocks[i].position - startPosition).sqrMagnitude;
-            if (distance < nearestDistance)
-            {
-                nearestDistance = distance;
-                nearestIndex = i;
-            }
+            boardBounds.Encapsulate(block.position);
         }
 
-        return nearestIndex;
+        Vector3 boardCenter = boardBounds.center;
+        boardCameraRotation = Quaternion.LookRotation(
+            new Vector3(0f, -0.8f, 0.6f),
+            Vector3.up);
+        float verticalTangent = Mathf.Tan(boardCamera.fieldOfView * 0.5f * Mathf.Deg2Rad);
+        float horizontalTangent = verticalTangent * boardCamera.aspect;
+        Quaternion inverseRotation = Quaternion.Inverse(boardCameraRotation);
+        float targetDistance = 0f;
+
+        foreach (Transform block in boardBlocks)
+        {
+            Vector3 viewOffset = inverseRotation * (block.position - boardCenter);
+            targetDistance = Mathf.Max(
+                targetDistance,
+                Mathf.Abs(viewOffset.x) / horizontalTangent - viewOffset.z);
+            targetDistance = Mathf.Max(
+                targetDistance,
+                Mathf.Abs(viewOffset.y) / verticalTangent - viewOffset.z);
+        }
+
+        targetDistance = Mathf.Max(
+            targetDistance * 1.25f,
+            boardCamera.nearClipPlane + 2f);
+        followCameraDistance = Mathf.Max(boardCamera.nearClipPlane + 2f, targetDistance * 0.55f);
+    }
+
+    private void UpdateCharacterScreenPositions()
+    {
+        UpdateCharacterScreenPositions(-1, Vector3.zero);
+    }
+
+    private void UpdateCharacterScreenPositions(int movingPlayerIndex, Vector3 movingPlayerPosition)
+    {
+        if (characterCanvas == null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < players.Count; i++)
+        {
+            RectTransform characterRect = players[i].GetComponent<RectTransform>();
+            if (characterRect == null)
+            {
+                continue;
+            }
+
+            Vector3 worldPosition = boardBlocks[playerBlockIndices[i]].position + Vector3.up * 0.7f;
+            if (i == movingPlayerIndex)
+            {
+                worldPosition = movingPlayerPosition;
+            }
+            Vector3 viewportPosition = boardCamera.WorldToViewportPoint(worldPosition);
+            bool isVisible = viewportPosition.z >= boardCamera.nearClipPlane
+                && viewportPosition.z <= boardCamera.farClipPlane
+                && viewportPosition.x >= 0f
+                && viewportPosition.x <= 1f
+                && viewportPosition.y >= 0f
+                && viewportPosition.y <= 1f;
+
+            if (players[i].activeSelf != isVisible)
+            {
+                players[i].SetActive(isVisible);
+            }
+
+            if (isVisible)
+            {
+                characterRect.anchoredPosition = GetBlockCanvasPosition(worldPosition, i);
+            }
+        }
+    }
+
+    private bool IsBoardBlockName(string blockName)
+    {
+        if (blockName == "Cube")
+        {
+            return true;
+        }
+
+        if (blockName.StartsWith("Cube (") && blockName.EndsWith(")"))
+        {
+            string number = blockName.Substring(6, blockName.Length - 7);
+            return int.TryParse(number, out _);
+        }
+
+        return blockName.StartsWith("Cube") && int.TryParse(blockName.Substring(4), out _);
     }
 
     private void CreatePlayers()
@@ -195,64 +311,106 @@ public class PlayerScript : MonoBehaviour
     {
         isMoving = true;
         diceRollScript.SetRollAllowed(false);
+        int playerIndex = players.IndexOf(character);
+        Vector3 currentPosition = GetBlockWorldPosition(playerBlockIndices[playerIndex], playerIndex);
+        yield return MoveCamera(GetFollowCameraPosition(currentPosition), boardCameraRotation);
 
         RectTransform characterRect = character.GetComponent<RectTransform>();
-        int playerIndex = players.IndexOf(character);
         for (int step = 0; step < steps; step++)
         {
-            playerBlockIndices[playerIndex] = (playerBlockIndices[playerIndex] + 1) % boardBlocks.Count;
-            if (characterRect != null && characterCanvas != null)
+            int nextBlockIndex = (playerBlockIndices[playerIndex] + 1) % boardBlocks.Count;
+            Vector3 startPosition = GetBlockWorldPosition(playerBlockIndices[playerIndex], playerIndex);
+            Vector3 targetPosition = GetBlockWorldPosition(nextBlockIndex, playerIndex);
+            float elapsed = 0f;
+            while (elapsed < StepDuration)
             {
-                Vector2 startPosition = characterRect.anchoredPosition;
-                Vector2 targetPosition = GetBlockCanvasPosition(playerBlockIndices[playerIndex], playerIndex);
-                float elapsed = 0f;
-                while (elapsed < StepDuration)
+                elapsed += Time.deltaTime;
+                float progress = Mathf.Clamp01(elapsed / StepDuration);
+                float easedProgress = progress * progress * (3f - 2f * progress);
+                Vector3 movingPosition = Vector3.Lerp(startPosition, targetPosition, easedProgress);
+                boardCamera.transform.SetPositionAndRotation(
+                    GetFollowCameraPosition(movingPosition),
+                    boardCameraRotation);
+
+                if (characterRect != null && characterCanvas != null)
                 {
-                    elapsed += Time.deltaTime;
-                    characterRect.anchoredPosition = Vector2.Lerp(
-                        startPosition,
-                        targetPosition,
-                        Mathf.Clamp01(elapsed / StepDuration));
-                    yield return null;
+                    characterRect.anchoredPosition = GetBlockCanvasPosition(movingPosition, playerIndex);
+                }
+                else
+                {
+                    character.transform.position = movingPosition;
                 }
 
-                characterRect.anchoredPosition = targetPosition;
+                UpdateCharacterScreenPositions(playerIndex, movingPosition);
+                yield return null;
             }
-            else
-            {
-                Vector3 startPosition = character.transform.position;
-                Vector3 targetPosition = boardBlocks[playerBlockIndices[playerIndex]].position
-                    + Vector3.up * (0.7f + playerIndex * 0.1f);
-                float elapsed = 0f;
-                while (elapsed < StepDuration)
-                {
-                    elapsed += Time.deltaTime;
-                    character.transform.position = Vector3.Lerp(
-                        startPosition,
-                        targetPosition,
-                        Mathf.Clamp01(elapsed / StepDuration));
-                    yield return null;
-                }
 
+            playerBlockIndices[playerIndex] = nextBlockIndex;
+            if (characterRect == null || characterCanvas == null)
+            {
                 character.transform.position = targetPosition;
             }
         }
 
+        yield return MoveCamera(originalCameraPosition, originalCameraRotation);
         currentPlayerIndex = (currentPlayerIndex + 1) % players.Count;
         isMoving = false;
-        diceRollScript.SetRollAllowed(true);
+
+        if (currentPlayerIndex == 0)
+        {
+            diceRollScript.SetRollAllowed(true);
+        }
+        else
+        {
+            diceRollScript.SetRollAllowed(false);
+            StartCoroutine(RollForAutomaticPlayer());
+        }
+    }
+
+    private Vector3 GetBlockWorldPosition(int blockIndex, int playerIndex)
+    {
+        return boardBlocks[blockIndex].position + Vector3.up * (0.7f + playerIndex * 0.1f);
+    }
+
+    private Vector3 GetFollowCameraPosition(Vector3 characterPosition)
+    {
+        return characterPosition - boardCameraRotation * Vector3.forward * followCameraDistance;
+    }
+
+    private IEnumerator RollForAutomaticPlayer()
+    {
+        yield return new WaitForSeconds(AutomaticRollDelay);
+        diceRollScript.RollAutomatically();
+    }
+
+    private IEnumerator MoveCamera(Vector3 targetPosition, Quaternion targetRotation)
+    {
+        Vector3 startPosition = boardCamera.transform.position;
+        Quaternion startRotation = boardCamera.transform.rotation;
+        float elapsed = 0f;
+
+        while (elapsed < CameraMoveDuration)
+        {
+            elapsed += Time.deltaTime;
+            float progress = Mathf.Clamp01(elapsed / CameraMoveDuration);
+            float easedProgress = progress * progress * (3f - 2f * progress);
+            boardCamera.transform.position = Vector3.Lerp(startPosition, targetPosition, easedProgress);
+            boardCamera.transform.rotation = Quaternion.Slerp(startRotation, targetRotation, easedProgress);
+            UpdateCharacterScreenPositions();
+            yield return null;
+        }
+
+        boardCamera.transform.SetPositionAndRotation(targetPosition, targetRotation);
+        UpdateCharacterScreenPositions();
     }
 
     private Vector2 GetBlockCanvasPosition(int blockIndex, int playerIndex)
     {
-        Camera boardCamera = Camera.main;
-        if (boardCamera == null)
-        {
-            Debug.LogError("A MainCamera is required to position characters on board blocks.", this);
-            return Vector2.zero;
-        }
+        return GetBlockCanvasPosition(GetBlockWorldPosition(blockIndex, playerIndex), playerIndex);
+    }
 
-        Vector3 worldPosition = boardBlocks[blockIndex].position + Vector3.up * 0.7f;
+    private Vector2 GetBlockCanvasPosition(Vector3 worldPosition, int playerIndex)
+    {
         Vector2 screenPosition = boardCamera.WorldToScreenPoint(worldPosition);
         Camera canvasCamera = characterCanvas.renderMode == RenderMode.ScreenSpaceOverlay
             ? null
