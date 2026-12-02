@@ -10,6 +10,7 @@ public class DiceRollScript : MonoBehaviour
     public string diceFaceNumb;
     public bool isLanded = false;
     public bool firstThrown = false;
+    private bool canRoll = true;
     void Awake()
     {
         Initialize();
@@ -31,8 +32,7 @@ public class DiceRollScript : MonoBehaviour
     {
         if(rb != null)
         {
-            if(Input.GetMouseButtonDown(0) && isLanded ||
-            Input.GetMouseButtonDown(0) && !firstThrown)
+            if(canRoll && Input.GetMouseButtonDown(0) && (isLanded || !firstThrown))
             {
                 Ray ray = Camera.main.ScreenPointToRay(Input.mousePosition);
                 RaycastHit hit;
@@ -58,11 +58,21 @@ public class DiceRollScript : MonoBehaviour
                 }
                 public void ResetDice()
                 {
+                    if (!canRoll)
+                    {
+                        return;
+                    }
+
                     rb.isKinematic = true;
                     firstThrown = false;
                     isLanded = false;
                     transform.position = pos;
                 
         }
+
+    public void SetRollAllowed(bool allowed)
+    {
+        canRoll = allowed;
+    }
     }
 
