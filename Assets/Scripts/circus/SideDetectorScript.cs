@@ -2,28 +2,42 @@ using UnityEngine;
 
 public class SideDetectorScript : MonoBehaviour
 {
-    DiceRollScript diceRollScript;
-    void Awake()
+    private DiceRollScript diceRollScript;
+    private Rigidbody diceRigidbody;
+
+    private void Awake()
     {
         diceRollScript = FindFirstObjectByType<DiceRollScript>();
+        if (diceRollScript != null)
+        {
+            diceRigidbody = diceRollScript.GetComponent<Rigidbody>();
+            if (diceRigidbody == null)
+            {
+                Debug.LogError("The dice does not have a Rigidbody.", diceRollScript);
+            }
+        }
     }
 
     private void OnTriggerStay(Collider other)
     {
-        if(diceRollScript != null)
+        if (diceRollScript == null)
         {
-            if(diceRollScript.GetComponent<Rigidbody>().linearVelocity == Vector3.zero)
-            {
-                diceRollScript.isLanded = true;
-                diceRollScript.diceFaceNumb = other.name;
-            }
-            else
-            
-                diceRollScript.isLanded = false;
-            
+            Debug.LogError("Dice roll script not found in scene.", this);
+            return;
         }
-        else
-            Debug.LogError("Dice roll script not found in scene");
-        
+
+        if (diceRigidbody == null)
+        {
+            return;
+        }
+
+        if (!diceRollScript.firstThrown || !diceRigidbody.IsSleeping())
+        {
+            diceRollScript.isLanded = false;
+            return;
+        }
+
+        diceRollScript.isLanded = true;
+        diceRollScript.diceFaceNumb = other.name;
     }
 }

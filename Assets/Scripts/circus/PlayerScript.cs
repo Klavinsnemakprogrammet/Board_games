@@ -8,10 +8,15 @@ public class PlayerScript : MonoBehaviour
     private const float StepDuration = 0.65f;
     private const float CameraMoveDuration = 0.8f;
     private const float AutomaticRollDelay = 0.75f;
+    private const float DiceCameraDistance = 12f;
+    private const float DiceCameraSmoothTime = 0.12f;
 
     [SerializeField] private GameObject[] playerPrefabs;
 
     private readonly List<GameObject> players = new List<GameObject>();
+    private readonly List<Animator> playerAnimators = new List<Animator>();
+    private readonly List<int> playerIdleStateHashes = new List<int>();
+    private readonly List<int> playerWalkStateHashes = new List<int>();
     private readonly List<Transform> boardBlocks = new List<Transform>();
     private readonly List<int> playerBlockIndices = new List<int>();
     private DiceRollScript diceRollScript;
@@ -23,9 +28,11 @@ public class PlayerScript : MonoBehaviour
     private Quaternion originalCameraRotation;
     private Quaternion boardCameraRotation;
     private float followCameraDistance;
+    private Vector3 diceCameraVelocity;
     private bool hasProcessedCurrentRoll;
     private bool isMoving;
     private bool isReady;
+    private bool isFollowingDice;
 
     private void Start()
     {
@@ -97,11 +104,24 @@ public class PlayerScript : MonoBehaviour
             return;
         }
 
-        if (!diceRollScript.isLanded)
+        if (!diceRollScript.firstThrown || !diceRollScript.isLanded)
         {
             hasProcessedCurrentRoll = false;
+            if (diceRollScript.firstThrown && !diceRollScript.isLanded && !isMoving)
+            {
+                FollowDiceWhileRolling();
+            }
+            else
+            {
+                isFollowingDice = false;
+                diceCameraVelocity = Vector3.zero;
+            }
+
             return;
         }
+
+        isFollowingDice = false;
+        diceCameraVelocity = Vector3.zero;
 
         if (hasProcessedCurrentRoll || isMoving)
         {
@@ -116,6 +136,36 @@ public class PlayerScript : MonoBehaviour
         }
 
         StartCoroutine(MovePlayer(players[currentPlayerIndex], steps));
+    }
+
+    private void FollowDiceWhileRolling()
+    {
+        if (!isFollowingDice)
+        {
+            diceCameraVelocity = Vector3.zero;
+            isFollowingDice = true;
+        }
+
+        Vector3 dicePosition = diceRollScript.transform.position;
+        Vector3 cameraOffset = (Vector3.up - Vector3.forward).normalized * DiceCameraDistance;
+        Vector3 targetPosition = dicePosition + cameraOffset;
+        boardCamera.transform.position = Vector3.SmoothDamp(
+            boardCamera.transform.position,
+            targetPosition,
+            ref diceCameraVelocity,
+            DiceCameraSmoothTime);
+
+        Vector3 directionToDice = dicePosition - boardCamera.transform.position;
+        if (directionToDice.sqrMagnitude > 0.001f)
+        {
+            Quaternion targetRotation = Quaternion.LookRotation(directionToDice, Vector3.up);
+            boardCamera.transform.rotation = Quaternion.Slerp(
+                boardCamera.transform.rotation,
+                targetRotation,
+                Mathf.Clamp01(Time.deltaTime * 8f));
+        }
+
+        UpdateCharacterScreenPositions();
     }
 
     private void FindBoardBlocks()
@@ -275,6 +325,7 @@ public class PlayerScript : MonoBehaviour
             GameObject character = Instantiate(playerPrefabs[prefabIndex]);
             players.Add(character);
             playerBlockIndices.Add(startingBlockIndex);
+            ConfigureCharacterAnimator(character, i);
             PlaceCharacter(character, i);
 
             NameScript characterName = character.GetComponent<NameScript>();
@@ -314,6 +365,7 @@ public class PlayerScript : MonoBehaviour
         int playerIndex = players.IndexOf(character);
         Vector3 currentPosition = GetBlockWorldPosition(playerBlockIndices[playerIndex], playerIndex);
         yield return MoveCamera(GetFollowCameraPosition(currentPosition), boardCameraRotation);
+        SetCharacterWalking(playerIndex, true);
 
         RectTransform characterRect = character.GetComponent<RectTransform>();
         for (int step = 0; step < steps; step++)
@@ -352,6 +404,7 @@ public class PlayerScript : MonoBehaviour
             }
         }
 
+        SetCharacterWalking(playerIndex, false);
         yield return MoveCamera(originalCameraPosition, originalCameraRotation);
         currentPlayerIndex = (currentPlayerIndex + 1) % players.Count;
         isMoving = false;
@@ -370,6 +423,129 @@ public class PlayerScript : MonoBehaviour
     private Vector3 GetBlockWorldPosition(int blockIndex, int playerIndex)
     {
         return boardBlocks[blockIndex].position + Vector3.up * (0.7f + playerIndex * 0.1f);
+    }
+
+    private void ConfigureCharacterAnimator(GameObject character, int playerIndex)
+    {
+        Animator animator = character.GetComponentInChildren<Animator>(true);
+        playerAnimators.Add(animator);
+
+        if (animator == null)
+        {
+            playerIdleStateHashes.Add(0);
+            playerWalkStateHashes.Add(0);
+            Debug.LogWarning("No Animator was found on character prefab " + character.name + ".", character);
+            return;
+        }
+
+        string characterName = character.name.Replace("(Clone)", string.Empty);
+        int idleStateHash = FindAnimationState(animator, characterName, false);
+        int walkStateHash = FindAnimationState(animator, characterName, true);
+        playerIdleStateHashes.Add(idleStateHash);
+        playerWalkStateHashes.Add(walkStateHash);
+
+        if (idleStateHash == 0 || walkStateHash == 0)
+        {
+            Debug.LogWarning(
+                "Idle or walking animation state was not found for " + character.name + ".",
+                character);
+            return;
+        }
+
+        SetCharacterWalking(playerIndex, false);
+    }
+
+    private int FindAnimationState(Animator animator, string characterName, bool walking)
+    {
+        string[] stateNames;
+        switch (characterName)
+        {
+            case "FallenAngelPlayer1":
+                stateNames = walking
+                    ? new[] { "FallenAngel1WalkS" }
+                    : new[] { "FallenAngel1S" };
+                break;
+            case "FallenAngelPlayer2":
+                stateNames = walking
+                    ? new[] { "FallenAngel2WalkS" }
+                    : new[] { "FallenAngel2S" };
+                break;
+            case "EvilMan":
+                stateNames = walking
+                    ? new[] { "EvilManWalkS" }
+                    : new[] { "EvilManIdleS" };
+                break;
+            case "Golem":
+                stateNames = walking
+                    ? new[] { "GolemWalkingS" }
+                    : new[] { "GolemIdleS" };
+                break;
+            case "Warrior2":
+                stateNames = walking
+                    ? new[] { "Warrior2WalkS" }
+                    : new[] { "Warrior2IdleS" };
+                break;
+            case "Warrior1":
+                stateNames = walking
+                    ? new[] { "Warrior1WalkS", "OrcWalkingS" }
+                    : new[] { "Warrior1Idle", "OrcIdle" };
+                break;
+            case "Orc":
+                stateNames = walking
+                    ? new[] { "OrcWalkingS" }
+                    : new[] { "OrcIdle" };
+                break;
+            default:
+                stateNames = walking
+                    ? new[] { "Warrior1WalkS", "Warrior2WalkS", "OrcWalkingS", "GolemWalkingS", "EvilManWalkS", "FallenAngel1WalkS", "FallenAngel2WalkS" }
+                    : new[] { "Warrior1Idle", "Warrior2IdleS", "OrcIdle", "GolemIdleS", "EvilManIdleS", "FallenAngel1S", "FallenAngel2S" };
+                break;
+        }
+
+        foreach (string stateName in stateNames)
+        {
+            int stateHash = Animator.StringToHash("Base Layer." + stateName);
+            if (animator.HasState(0, stateHash))
+            {
+                return stateHash;
+            }
+        }
+
+        return 0;
+    }
+
+    private void SetCharacterWalking(int playerIndex, bool isWalking)
+    {
+        Animator animator = playerAnimators[playerIndex];
+        if (animator == null)
+        {
+            return;
+        }
+
+        foreach (AnimatorControllerParameter parameter in animator.parameters)
+        {
+            if (parameter.type != AnimatorControllerParameterType.Bool)
+            {
+                continue;
+            }
+
+            if (parameter.name == "walk")
+            {
+                animator.SetBool(parameter.name, isWalking);
+            }
+            else if (parameter.name == "idle")
+            {
+                animator.SetBool(parameter.name, !isWalking);
+            }
+        }
+
+        int stateHash = isWalking
+            ? playerWalkStateHashes[playerIndex]
+            : playerIdleStateHashes[playerIndex];
+        if (stateHash != 0)
+        {
+            animator.Play(stateHash, 0, 0f);
+        }
     }
 
     private Vector3 GetFollowCameraPosition(Vector3 characterPosition)
