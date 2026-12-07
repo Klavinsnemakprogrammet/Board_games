@@ -38,20 +38,22 @@ public class DiceRollScript : MonoBehaviour
             if(canRoll && Input.GetMouseButtonDown(0) && (isLanded || !firstThrown))
             {
                 Ray ray = Camera.main.ScreenPointToRay(Input.mousePosition);
-                RaycastHit hit;
-                if(Physics.Raycast(ray, out hit))
-                
-                    if(hit.collider != null && hit.collider.gameObject == this.gameObject)
+                RaycastHit[] hits = Physics.RaycastAll(ray);
+                foreach (RaycastHit hit in hits)
+                {
+                    if (hit.collider.GetComponentInParent<DiceRollScript>() == this)
                     {
                         BeginRoll();
+                        break;
                     }
+                }
             }
         }
     }
 
     public void RollAutomatically()
     {
-        if (rb == null || !isLanded)
+        if (rb == null || (firstThrown && !isLanded))
         {
             return;
         }
@@ -83,6 +85,7 @@ public class DiceRollScript : MonoBehaviour
                         return;
                     }
 
+                    rb.isKinematic = false;
                     rb.linearVelocity = Vector3.zero;
                     rb.angularVelocity = Vector3.zero;
                     rb.isKinematic = true;

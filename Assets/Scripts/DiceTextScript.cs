@@ -27,4 +27,14 @@ public class DiceTextScript : MonoBehaviour
 
         playerTurnText.text = playerName + " turn";
     }
+
+    public void SetGameMessage(string message)
+    {
+        if (playerTurnText == null)
+        {
+            return;
+        }
+
+        playerTurnText.text = message;
+    }
 }

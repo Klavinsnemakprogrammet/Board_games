@@ -103,13 +103,20 @@ public class SceneChangeScript : MonoBehaviour
                     button.onClick.AddListener(ResumeGame);
                     break;
                 case "mainmenu":
+                case "mainmenubutton":
+                case "backtohome":
                     button.onClick.AddListener(LoadMainMenu);
                     break;
                 case "settings":
                     button.onClick.AddListener(LoadSettings);
                     break;
                 case "leaderboard":
+                case "leaderboardbutton":
                     button.onClick.AddListener(LoadLeaderboard);
+                    break;
+                case "replaybutton":
+                case "replay":
+                    button.onClick.AddListener(ReplayCurrentScene);
                     break;
                 case "exit":
                 case "exitbutton":
@@ -118,6 +125,11 @@ public class SceneChangeScript : MonoBehaviour
                     break;
             }
         }
+    }
+
+    private void ReplayCurrentScene()
+    {
+        StartCoroutine(LoadSceneAfterFade(SceneManager.GetActiveScene().name));
     }
 
     private IEnumerator LoadSceneAfterFade(string sceneName)

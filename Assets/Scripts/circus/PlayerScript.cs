@@ -18,8 +18,12 @@ public class PlayerScript : MonoBehaviour
     private readonly List<Animator> playerAnimators = new List<Animator>();
     private readonly List<int> playerIdleStateHashes = new List<int>();
     private readonly List<int> playerWalkStateHashes = new List<int>();
+    private readonly List<int> playerAttackStateHashes = new List<int>();
     private readonly List<Transform> boardBlocks = new List<Transform>();
     private readonly List<int> playerBlockIndices = new List<int>();
+    private readonly List<HashSet<EnemyScript>> defeatedMedusasByPlayer = new List<HashSet<EnemyScript>>();
+    private readonly Dictionary<int, EnemyScript> medusaPlatforms = new Dictionary<int, EnemyScript>();
+    private GameEndScript gameEndScript;
     private DiceRollScript diceRollScript;
     private Camera boardCamera;
     private Canvas characterCanvas;
@@ -34,11 +38,20 @@ public class PlayerScript : MonoBehaviour
     private bool isMoving;
     private bool isReady;
     private bool isFollowingDice;
+    private bool isMedusaChallengeActive;
 
     private void Start()
     {
         diceRollScript = FindFirstObjectByType<DiceRollScript>();
+        gameEndScript = GetComponent<GameEndScript>();
         characterCanvas = FindFirstObjectByType<Canvas>();
+
+        if (gameEndScript == null)
+        {
+            Debug.LogError("GameEndScript was not found on the player controller.", this);
+            enabled = false;
+            return;
+        }
 
         if (playerPrefabs == null || playerPrefabs.Length == 0)
         {
@@ -54,6 +67,8 @@ public class PlayerScript : MonoBehaviour
             enabled = false;
             return;
         }
+
+        FindMedusaPlatforms();
 
         if (diceRollScript == null)
         {
@@ -93,6 +108,7 @@ public class PlayerScript : MonoBehaviour
 
         CalculateBoardCameraView();
         CreatePlayers();
+        gameEndScript.Initialize(players.Count);
         UpdateCharacterScreenPositions();
         if (playerTurnText == null)
         {
@@ -122,7 +138,8 @@ public class PlayerScript : MonoBehaviour
         if (!diceRollScript.firstThrown || !diceRollScript.isLanded)
         {
             hasProcessedCurrentRoll = false;
-            if (diceRollScript.firstThrown && !diceRollScript.isLanded && !isMoving)
+            if (diceRollScript.firstThrown && !diceRollScript.isLanded
+                && (!isMoving || isMedusaChallengeActive))
             {
                 FollowDiceWhileRolling();
             }
@@ -144,6 +161,7 @@ public class PlayerScript : MonoBehaviour
         }
 
         hasProcessedCurrentRoll = true;
+        gameEndScript.RecordRoll(currentPlayerIndex);
         if (!int.TryParse(diceRollScript.diceFaceNumb, out int steps) || steps < 1)
         {
             Debug.LogWarning("The dice landed on an invalid face: " + diceRollScript.diceFaceNumb, this);
@@ -228,6 +246,105 @@ public class PlayerScript : MonoBehaviour
             float secondAngle = Mathf.Atan2(second.position.z - center.z, second.position.x - center.x);
             return firstAngle.CompareTo(secondAngle);
         });
+    }
+
+    private void FindMedusaPlatforms()
+    {
+        foreach (EnemyScript medusa in FindObjectsByType<EnemyScript>(FindObjectsSortMode.None))
+        {
+            Vector2 medusaPosition = new Vector2(medusa.transform.position.x, medusa.transform.position.z);
+            int closestBlockIndex = -1;
+            float closestDistanceSquared = float.MaxValue;
+
+            for (int i = 0; i < boardBlocks.Count; i++)
+            {
+                Vector2 blockPosition = new Vector2(boardBlocks[i].position.x, boardBlocks[i].position.z);
+                float distanceSquared = (medusaPosition - blockPosition).sqrMagnitude;
+                if (distanceSquared < closestDistanceSquared)
+                {
+                    closestDistanceSquared = distanceSquared;
+                    closestBlockIndex = i;
+                }
+            }
+
+            if (closestBlockIndex < 0 || closestDistanceSquared > 1f)
+            {
+                Debug.LogError("Medusa " + medusa.name + " is not positioned on a board block.", medusa);
+                continue;
+            }
+
+            if (medusaPlatforms.ContainsKey(closestBlockIndex))
+            {
+                Debug.LogError("Multiple Medusas are assigned to the same board block.", medusa);
+                continue;
+            }
+
+            medusaPlatforms.Add(closestBlockIndex, medusa);
+        }
+    }
+
+    private IEnumerator ResolveMedusaEncounter(EnemyScript medusa, int playerIndex)
+    {
+        int medusaRoll = Random.Range(1, 7);
+        if (playerTurnText != null)
+        {
+            playerTurnText.SetGameMessage("Medusa rolled " + medusaRoll + ". Roll higher to defeat her!");
+        }
+
+        diceRollScript.SetRollAllowed(true);
+        diceRollScript.ResetDice();
+        diceRollScript.SetRollAllowed(false);
+
+        isMedusaChallengeActive = true;
+        Vector3 diceCameraPosition = GetDiceCameraPosition();
+        yield return MoveCamera(diceCameraPosition, GetDiceCameraRotation(diceCameraPosition));
+
+        diceRollScript.SetRollAllowed(true);
+        if (playerIndex != 0)
+        {
+            yield return new WaitForSeconds(AutomaticRollDelay);
+            diceRollScript.RollAutomatically();
+        }
+
+        while (!diceRollScript.isLanded)
+        {
+            yield return null;
+        }
+
+        diceRollScript.SetRollAllowed(false);
+        hasProcessedCurrentRoll = true;
+        gameEndScript.RecordRoll(playerIndex);
+        isMedusaChallengeActive = false;
+        isFollowingDice = false;
+        if (!int.TryParse(diceRollScript.diceFaceNumb, out int playerRoll))
+        {
+            Debug.LogError("The dice landed on an invalid face during a Medusa encounter.", this);
+            playerRoll = 0;
+        }
+
+        bool defeatedMedusa = playerRoll > medusaRoll;
+        if (playerTurnText != null)
+        {
+            playerTurnText.SetGameMessage(
+                "You rolled " + playerRoll + "; Medusa rolled " + medusaRoll
+                + (defeatedMedusa ? ". Medusa defeated!" : ". Medusa attacks!"));
+        }
+
+        int playerBlockIndex = playerBlockIndices[playerIndex];
+        Vector3 blockPosition = GetBlockWorldPosition(playerBlockIndex, playerIndex);
+        yield return MoveCamera(GetFollowCameraPosition(blockPosition), boardCameraRotation);
+
+        if (defeatedMedusa)
+        {
+            defeatedMedusasByPlayer[playerIndex].Add(medusa);
+            yield return PlayCharacterAttackAnimation(playerIndex);
+            yield return medusa.PlayDieAnimation();
+            medusa.Respawn();
+        }
+        else
+        {
+            yield return medusa.PlayAttackAnimation();
+        }
     }
 
     private void CalculateBoardCameraView()
@@ -316,6 +433,11 @@ public class PlayerScript : MonoBehaviour
             return true;
         }
 
+        if (blockName.StartsWith("Cube "))
+        {
+            return int.TryParse(blockName.Substring(5), out _);
+        }
+
         if (blockName.StartsWith("Cube (") && blockName.EndsWith(")"))
         {
             string number = blockName.Substring(6, blockName.Length - 7);
@@ -339,6 +461,7 @@ public class PlayerScript : MonoBehaviour
             int prefabIndex = i == 0 ? selectedCharacter : Random.Range(0, playerPrefabs.Length);
             GameObject character = Instantiate(playerPrefabs[prefabIndex]);
             players.Add(character);
+            defeatedMedusasByPlayer.Add(new HashSet<EnemyScript>());
             playerBlockIndices.Add(startingBlockIndex);
             ConfigureCharacterAnimator(character, i);
             PlaceCharacter(character, i);
@@ -380,10 +503,20 @@ public class PlayerScript : MonoBehaviour
         int playerIndex = players.IndexOf(character);
         Vector3 currentPosition = GetBlockWorldPosition(playerBlockIndices[playerIndex], playerIndex);
         yield return MoveCamera(GetFollowCameraPosition(currentPosition), boardCameraRotation);
-        SetCharacterWalking(playerIndex, true);
+
+        bool canContinueMovement = true;
+        if (medusaPlatforms.TryGetValue(playerBlockIndices[playerIndex], out EnemyScript startingMedusa)
+            && !defeatedMedusasByPlayer[playerIndex].Contains(startingMedusa))
+        {
+            SetCharacterWalking(playerIndex, false);
+            yield return ResolveMedusaEncounter(startingMedusa, playerIndex);
+            canContinueMovement = defeatedMedusasByPlayer[playerIndex].Contains(startingMedusa);
+        }
+
+        SetCharacterWalking(playerIndex, canContinueMovement);
 
         RectTransform characterRect = character.GetComponent<RectTransform>();
-        for (int step = 0; step < steps; step++)
+        for (int step = 0; canContinueMovement && step < steps; step++)
         {
             int nextBlockIndex = (playerBlockIndices[playerIndex] + 1) % boardBlocks.Count;
             Vector3 startPosition = GetBlockWorldPosition(playerBlockIndices[playerIndex], playerIndex);
@@ -417,15 +550,58 @@ public class PlayerScript : MonoBehaviour
             {
                 character.transform.position = targetPosition;
             }
+
+            if (nextBlockIndex == startingBlockIndex)
+            {
+                NameScript characterName = character.GetComponent<NameScript>();
+                string playerName = characterName != null ? characterName.PlayerName : character.name;
+                gameEndScript.MarkPlayerFinished(playerIndex, playerName);
+                break;
+            }
+
+            if (medusaPlatforms.TryGetValue(nextBlockIndex, out EnemyScript medusa)
+                && !defeatedMedusasByPlayer[playerIndex].Contains(medusa))
+            {
+                SetCharacterWalking(playerIndex, false);
+                yield return ResolveMedusaEncounter(medusa, playerIndex);
+                if (!defeatedMedusasByPlayer[playerIndex].Contains(medusa))
+                {
+                    break;
+                }
+
+                if (step < steps - 1)
+                {
+                    SetCharacterWalking(playerIndex, true);
+                }
+            }
         }
 
         SetCharacterWalking(playerIndex, false);
         yield return MoveCamera(originalCameraPosition, originalCameraRotation);
-        currentPlayerIndex = (currentPlayerIndex + 1) % players.Count;
-        UpdatePlayerTurnText();
-
         isMoving = false;
 
+        if (gameEndScript.AllPlayersFinished)
+        {
+            diceRollScript.SetRollAllowed(false);
+            isReady = false;
+            if (playerTurnText != null)
+            {
+                playerTurnText.SetGameMessage("Everyone has reached the finish!");
+            }
+            yield break;
+        }
+
+        for (int offset = 1; offset <= players.Count; offset++)
+        {
+            int nextPlayerIndex = (currentPlayerIndex + offset) % players.Count;
+            if (!gameEndScript.HasPlayerFinished(nextPlayerIndex))
+            {
+                currentPlayerIndex = nextPlayerIndex;
+                break;
+            }
+        }
+
+        UpdatePlayerTurnText();
         if (currentPlayerIndex == 0)
         {
             diceRollScript.SetRollAllowed(true);
@@ -451,6 +627,7 @@ public class PlayerScript : MonoBehaviour
         {
             playerIdleStateHashes.Add(0);
             playerWalkStateHashes.Add(0);
+            playerAttackStateHashes.Add(0);
             Debug.LogWarning("No Animator was found on character prefab " + character.name + ".", character);
             return;
         }
@@ -458,8 +635,10 @@ public class PlayerScript : MonoBehaviour
         string characterName = character.name.Replace("(Clone)", string.Empty);
         int idleStateHash = FindAnimationState(animator, characterName, false);
         int walkStateHash = FindAnimationState(animator, characterName, true);
+        int attackStateHash = FindAttackAnimationState(animator, characterName);
         playerIdleStateHashes.Add(idleStateHash);
         playerWalkStateHashes.Add(walkStateHash);
+        playerAttackStateHashes.Add(attackStateHash);
 
         if (idleStateHash == 0 || walkStateHash == 0)
         {
@@ -469,7 +648,76 @@ public class PlayerScript : MonoBehaviour
             return;
         }
 
+        if (attackStateHash == 0)
+        {
+            Debug.LogWarning("An attack or kick animation state was not found for " + character.name + ".", character);
+        }
+
         SetCharacterWalking(playerIndex, false);
+    }
+
+    private int FindAttackAnimationState(Animator animator, string characterName)
+    {
+        string[] stateNames;
+        switch (characterName)
+        {
+            case "FallenAngelPlayer1":
+                stateNames = new[] { "FallenAngel1Kick_Sanim" };
+                break;
+            case "FallenAngelPlayer2":
+                stateNames = new[] { "FallenAngel2SlashS" };
+                break;
+            case "EvilMan":
+                stateNames = new[] { "EvilManSlashS" };
+                break;
+            case "Golem":
+                stateNames = new[] { "GolemSlashS" };
+                break;
+            case "Warrior2":
+                stateNames = new[] { "Warrior2Attack" };
+                break;
+            case "Warrior1":
+            case "Orc":
+                stateNames = new[] { "OrcKickS" };
+                break;
+            default:
+                stateNames = new[]
+                {
+                    "FallenAngel1Kick_Sanim",
+                    "Warrior1AttackS",
+                    "Warrior2Attack",
+                    "OrcKickS",
+                    "GolemSlashS",
+                    "EvilManSlashS",
+                    "FallenAngel2SlashS"
+                };
+                break;
+        }
+
+        foreach (string stateName in stateNames)
+        {
+            int stateHash = Animator.StringToHash("Base Layer." + stateName);
+            if (animator.HasState(0, stateHash))
+            {
+                return stateHash;
+            }
+        }
+
+        return 0;
+    }
+
+    private IEnumerator PlayCharacterAttackAnimation(int playerIndex)
+    {
+        Animator animator = playerAnimators[playerIndex];
+        int attackStateHash = playerAttackStateHashes[playerIndex];
+        if (animator == null || attackStateHash == 0)
+        {
+            yield break;
+        }
+
+        animator.Play(attackStateHash, 0, 0f);
+        animator.Update(0f);
+        yield return new WaitForSeconds(animator.GetCurrentAnimatorStateInfo(0).length);
     }
 
     private int FindAnimationState(Animator animator, string characterName, bool walking)
@@ -568,6 +816,18 @@ public class PlayerScript : MonoBehaviour
     private Vector3 GetFollowCameraPosition(Vector3 characterPosition)
     {
         return characterPosition - boardCameraRotation * Vector3.forward * followCameraDistance;
+    }
+
+    private Vector3 GetDiceCameraPosition()
+    {
+        Vector3 cameraOffset = (Vector3.up - Vector3.forward).normalized * DiceCameraDistance;
+        return diceRollScript.transform.position + cameraOffset;
+    }
+
+    private Quaternion GetDiceCameraRotation(Vector3 cameraPosition)
+    {
+        Vector3 directionToDice = diceRollScript.transform.position - cameraPosition;
+        return Quaternion.LookRotation(directionToDice, Vector3.up);
     }
 
     private IEnumerator RollForAutomaticPlayer()
