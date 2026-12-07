@@ -12,6 +12,7 @@ public class PlayerScript : MonoBehaviour
     private const float DiceCameraSmoothTime = 0.12f;
 
     [SerializeField] private GameObject[] playerPrefabs;
+    [SerializeField] private DiceTextScript playerTurnText;
 
     private readonly List<GameObject> players = new List<GameObject>();
     private readonly List<Animator> playerAnimators = new List<Animator>();
@@ -93,6 +94,20 @@ public class PlayerScript : MonoBehaviour
         CalculateBoardCameraView();
         CreatePlayers();
         UpdateCharacterScreenPositions();
+        if (playerTurnText == null)
+        {
+            playerTurnText = FindFirstObjectByType<DiceTextScript>();
+        }
+
+        if (playerTurnText == null)
+        {
+            Debug.LogWarning("DiceTextScript was not found; the current player turn will not be displayed.", this);
+        }
+        else
+        {
+            UpdatePlayerTurnText();
+        }
+
         isReady = true;
         diceRollScript.SetRollAllowed(currentPlayerIndex == 0);
     }
@@ -407,6 +422,8 @@ public class PlayerScript : MonoBehaviour
         SetCharacterWalking(playerIndex, false);
         yield return MoveCamera(originalCameraPosition, originalCameraRotation);
         currentPlayerIndex = (currentPlayerIndex + 1) % players.Count;
+        UpdatePlayerTurnText();
+
         isMoving = false;
 
         if (currentPlayerIndex == 0)
@@ -557,6 +574,23 @@ public class PlayerScript : MonoBehaviour
     {
         yield return new WaitForSeconds(AutomaticRollDelay);
         diceRollScript.RollAutomatically();
+    }
+
+    private void UpdatePlayerTurnText()
+    {
+        if (playerTurnText == null)
+        {
+            return;
+        }
+
+        NameScript characterName = players[currentPlayerIndex].GetComponent<NameScript>();
+        if (characterName == null)
+        {
+            Debug.LogError("NameScript was not found on the current player.", players[currentPlayerIndex]);
+            return;
+        }
+
+        playerTurnText.SetPlayerTurn(characterName.PlayerName);
     }
 
     private IEnumerator MoveCamera(Vector3 targetPosition, Quaternion targetRotation)

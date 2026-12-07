@@ -5,6 +5,8 @@ public class NameScript : MonoBehaviour
 {
     TMP_Text nameText;
 
+    public string PlayerName => nameText != null ? nameText.text : string.Empty;
+
     void Awake()
     {
         nameText = transform.Find("NameField")?.GetComponent<TMP_Text>();
