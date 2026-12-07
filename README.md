@@ -1,4 +1,4 @@
-<img width="360" height="203" alt="medusagif" src="https://github.com/user-attachments/assets/21959009-ea22-4f27-a465-d3bd594fde5d" /># Board Games
+# Board Games
 
 Race around the board, out-roll Medusa, and finish ahead of the other players.
 
