@@ -1,4 +1,4 @@
-# Board Games
+<img width="360" height="203" alt="medusagif" src="https://github.com/user-attachments/assets/21959009-ea22-4f27-a465-d3bd594fde5d" /># Board Games
 
 Race around the board, out-roll Medusa, and finish ahead of the other players.
 
@@ -10,6 +10,10 @@ Race around the board, out-roll Medusa, and finish ahead of the other players.
 
 The first player is controlled by you. Additional players take their turns automatically.
 
+<img width="640" height="480" alt="Screen Recording 2026-12-08 at 01 01 10-3" src="https://github.com/user-attachments/assets/47c714e9-fdc3-401d-82a7-88e22b298c67" />
+
+
+
 ## Medusa encounters
 
 Medusa blocks some spaces. When you reach one, you must stop and roll against her:
@@ -17,6 +21,10 @@ Medusa blocks some spaces. When you reach one, you must stop and roll against he
 - Roll **higher** than Medusa to defeat her and continue your remaining movement.
 - Roll the same number or lower and Medusa attacks. You stay on that space and must try again on a later turn.
 - Each player must defeat Medusa for themselves.
+  
+
+<img width="360" height="203" alt="medusagif" src="https://github.com/user-attachments/assets/c2a0a6e0-b97d-44f6-be88-778170080959" />
+
 
 ## Controls
 
