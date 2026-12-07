@@ -1,44 +1,29 @@
 # Board Games
 
-A Unity board-racing game featuring selectable characters, turn-based dice movement, Medusa encounters, and a persistent leaderboard.
+Race around the board, out-roll Medusa, and finish ahead of the other players.
 
-## Requirements
+## How to play
 
-- Unity Editor **6000.0.49f1**.
-- Open the project with Unity Hub and allow Unity Package Manager to resolve the packages in `Packages/manifest.json`.
+1. Start a game from the main menu and choose your character and player count.
+2. On your turn, left-click the die and move forward the number of spaces rolled.
+3. Complete the circuit and reach the finish. Players finish in the order they reach it; the game ends after everyone has finished.
 
-## Run the game
+The first player is controlled by you. Additional players take their turns automatically.
 
-1. Open the project folder in Unity Hub with the required Unity version.
-2. Open `Assets/Scenes/MainMenu.unity`.
-3. Press **Play** in the Unity Editor.
+## Medusa encounters
 
-The enabled build scenes are `MainMenu`, `Circus`, `SettingsScene`, and `LeaderboardScene`. `MainMenu` is the first scene in the build order.
+Medusa blocks some spaces. When you reach one, you must stop and roll against her:
 
-## Gameplay and controls
+- Roll **higher** than Medusa to defeat her and continue your remaining movement.
+- Roll the same number or lower and Medusa attacks. You stay on that space and must try again on a later turn.
+- Each player must defeat Medusa for themselves.
 
-- Choose a character and start a game from the menu.
-- Left-click the 3D die to roll. The selected player is controlled by the user; additional players roll automatically.
-- Move around the board by the number shown on the die.
-- On a Medusa platform, roll again. You must roll higher than Medusa to defeat her and continue; a tie or lower roll ends your movement for that turn. Each player must defeat Medusa separately.
-- Press **Escape** during gameplay to open or close the pause menu.
-- Use the on-screen buttons to navigate to the main menu, settings, leaderboard, or replay.
+## Controls
 
-## Leaderboard
+- **Left mouse button:** roll the die when it is your turn or you are challenged by Medusa.
+- **Escape:** pause or resume the game.
+- **On-screen buttons:** navigate menus, view the leaderboard, replay, or return to the main menu.
 
-Each completed game records the local player's name and total dice rolls, including Medusa challenge rolls. Scores rank from fewest rolls to most rolls; ties are ordered by player name. The leaderboard screen displays the top 10 entries.
+## Placements and leaderboard
 
-`Assets/Resources/leaderboard.txt` is the starter file included with the project. At runtime, the game copies it on first use to `Application.persistentDataPath/leaderboard.txt` and updates that writable copy with completed scores. Existing saved scores are not replaced by the starter file.
-
-`Assets/Resources/playernames.txt` contains the names used for additional automatically controlled players.
-
-## Project layout
-
-- `Assets/Scenes/` — menu, gameplay, settings, and leaderboard scenes.
-- `Assets/Scripts/` — gameplay, UI, navigation, and persistence scripts.
-- `Assets/Resources/` — leaderboard starter data and player-name data.
-- `Assets/Prefabs/` and `Assets/Animation/` — character prefabs and animation assets.
-
-## Build
-
-In Unity, open **File > Build Profiles**, choose a target platform, and build the project. Confirm that the scenes listed above are enabled in the build scene list.
+Your placement is determined by the order players finish. Completed games also record your total number of die rolls, including rolls against Medusa. The leaderboard ranks scores from fewest rolls to most rolls and displays the top 10.
