@@ -6,6 +6,7 @@ public class GameEndScript : MonoBehaviour
 {
     private bool[] finishedPlayers;
     private int[] playerRollCounts;
+    private string[] playerNames;
     private readonly List<int> finishOrder = new List<int>();
     private GameObject endScreen;
     private TMP_Text placedText;
@@ -39,6 +40,7 @@ public class GameEndScript : MonoBehaviour
     {
         finishedPlayers = new bool[playerCount];
         playerRollCounts = new int[playerCount];
+        playerNames = new string[playerCount];
         finishOrder.Clear();
         AllPlayersFinished = false;
         if (endScreen != null)
@@ -86,6 +88,9 @@ public class GameEndScript : MonoBehaviour
         }
 
         finishedPlayers[playerIndex] = true;
+        playerNames[playerIndex] = string.IsNullOrWhiteSpace(playerName)
+            ? "Player " + (playerIndex + 1)
+            : playerName.Trim();
         finishOrder.Add(playerIndex);
         AllPlayersFinished = true;
         foreach (bool isFinished in finishedPlayers)
@@ -100,6 +105,7 @@ public class GameEndScript : MonoBehaviour
         Debug.Log(playerName + " finished in place " + finishOrder.Count + ".", this);
         if (AllPlayersFinished)
         {
+            LeaderboardScript.RecordScore(playerNames[0], playerRollCounts[0]);
             ShowEndScreen(0);
         }
     }
