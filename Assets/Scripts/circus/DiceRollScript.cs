@@ -1,11 +1,13 @@
 using Unity.VisualScripting;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public class DiceRollScript : MonoBehaviour
 {
     Rigidbody rb;
     Vector3 pos;
     [SerializeField] private float maxRandForce, startRollingForce;
+    [SerializeField] private Soundeffects soundEffects;
     float forceX, forceY, forceZ;
     public string diceFaceNumb;
     public bool isLanded = false;
@@ -33,6 +35,11 @@ public class DiceRollScript : MonoBehaviour
     
     void Update()
     {
+        if (SceneManager.GetActiveScene().name != "Circus")
+        {
+            return;
+        }
+
         if(rb != null)
         {
             if(canRoll && Input.GetMouseButtonDown(0) && (isLanded || !firstThrown))
@@ -63,10 +70,30 @@ public class DiceRollScript : MonoBehaviour
 
     private void BeginRoll()
     {
+        if (soundEffects == null)
+        {
+            Debug.LogError("The dice roll sound effects have not been assigned.", this);
+        }
+        else
+        {
+            soundEffects.OnDice();
+        }
+
         firstThrown = true;
         isLanded = false;
         diceFaceNumb = string.Empty;
         RollDice();
+    }
+
+    public void MarkLanded(string faceName)
+    {
+        if (!isLanded)
+        {
+            soundEffects?.StopDice();
+        }
+
+        isLanded = true;
+        diceFaceNumb = faceName;
     }
 
                 private void RollDice()
@@ -85,6 +112,7 @@ public class DiceRollScript : MonoBehaviour
                         return;
                     }
 
+                    soundEffects?.StopDice();
                     rb.isKinematic = false;
                     rb.linearVelocity = Vector3.zero;
                     rb.angularVelocity = Vector3.zero;

@@ -455,10 +455,30 @@ public class PlayerScript : MonoBehaviour
             playerPrefabs.Length - 1);
         int playerCount = Mathf.Max(1, PlayerPrefs.GetInt("PlayerCount", 1));
         string[] names = ReadLinesFromFile(PlayerNameTxt);
+        List<int> npcPrefabIndices = new List<int>();
+        for (int i = 0; i < playerPrefabs.Length; i++)
+        {
+            if (i != selectedCharacter)
+            {
+                npcPrefabIndices.Add(i);
+            }
+        }
+
+        for (int i = npcPrefabIndices.Count - 1; i > 0; i--)
+        {
+            int swapIndex = Random.Range(0, i + 1);
+            int prefabIndex = npcPrefabIndices[i];
+            npcPrefabIndices[i] = npcPrefabIndices[swapIndex];
+            npcPrefabIndices[swapIndex] = prefabIndex;
+        }
 
         for (int i = 0; i < playerCount; i++)
         {
-            int prefabIndex = i == 0 ? selectedCharacter : Random.Range(0, playerPrefabs.Length);
+            int prefabIndex = i == 0
+                ? selectedCharacter
+                : npcPrefabIndices.Count == 0
+                    ? selectedCharacter
+                    : npcPrefabIndices[(i - 1) % npcPrefabIndices.Count];
             GameObject character = Instantiate(playerPrefabs[prefabIndex]);
             players.Add(character);
             defeatedMedusasByPlayer.Add(new HashSet<EnemyScript>());
@@ -484,9 +504,11 @@ public class PlayerScript : MonoBehaviour
     private void PlaceCharacter(GameObject character, int playerIndex)
     {
         RectTransform characterRect = character.GetComponent<RectTransform>();
+        SetCharacterFacing(character, false);
         if (characterRect != null && characterCanvas != null)
         {
             characterRect.SetParent(characterCanvas.transform, false);
+            characterRect.SetAsFirstSibling();
             characterRect.localScale = Vector3.one;
             characterRect.anchoredPosition = GetBlockCanvasPosition(startingBlockIndex, playerIndex);
             return;
@@ -521,6 +543,7 @@ public class PlayerScript : MonoBehaviour
             int nextBlockIndex = (playerBlockIndices[playerIndex] + 1) % boardBlocks.Count;
             Vector3 startPosition = GetBlockWorldPosition(playerBlockIndices[playerIndex], playerIndex);
             Vector3 targetPosition = GetBlockWorldPosition(nextBlockIndex, playerIndex);
+            SetCharacterFacingForMovement(character, startPosition, targetPosition);
             float elapsed = 0f;
             while (elapsed < StepDuration)
             {
@@ -618,6 +641,35 @@ public class PlayerScript : MonoBehaviour
         return boardBlocks[blockIndex].position + Vector3.up * (0.7f + playerIndex * 0.1f);
     }
 
+    private void SetCharacterFacingForMovement(GameObject character, Vector3 startPosition, Vector3 targetPosition)
+    {
+        Vector3 screenDirection = Quaternion.Inverse(boardCameraRotation) * (targetPosition - startPosition);
+        if (Mathf.Abs(screenDirection.x) < 0.001f && Mathf.Abs(screenDirection.y) < 0.001f)
+        {
+            return;
+        }
+
+        bool facesLeft = Mathf.Abs(screenDirection.x) >= Mathf.Abs(screenDirection.y)
+            ? screenDirection.x < 0f
+            : screenDirection.y > 0f;
+        SetCharacterFacing(character, facesLeft);
+    }
+
+    private void SetCharacterFacing(GameObject character, bool facesLeft)
+    {
+        Vector3 characterScale = character.transform.localScale;
+        characterScale.x = Mathf.Abs(characterScale.x) * (facesLeft ? -1f : 1f);
+        character.transform.localScale = characterScale;
+
+        Transform nameField = character.transform.Find("NameField");
+        if (nameField != null)
+        {
+            Vector3 nameScale = nameField.localScale;
+            nameScale.x = Mathf.Abs(nameScale.x) * (facesLeft ? -1f : 1f);
+            nameField.localScale = nameScale;
+        }
+    }
+
     private void ConfigureCharacterAnimator(GameObject character, int playerIndex)
     {
         Animator animator = character.GetComponentInChildren<Animator>(true);
@@ -677,6 +729,8 @@ public class PlayerScript : MonoBehaviour
                 stateNames = new[] { "Warrior2Attack" };
                 break;
             case "Warrior1":
+                stateNames = new[] { "Warrior1AttackS" };
+                break;
             case "Orc":
                 stateNames = new[] { "OrcKickS" };
                 break;

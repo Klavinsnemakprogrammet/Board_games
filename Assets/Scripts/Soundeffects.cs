@@ -8,6 +8,8 @@ public class Soundeffects : MonoBehaviour
     public AudioClip[] audioClips;
     public AudioSource effectsSource;
 
+    private AudioSource diceRollSource;
+
     private void Awake()
     {
         if (effectsSource == null)
@@ -38,7 +40,30 @@ public class Soundeffects : MonoBehaviour
 
     public void OnDice()
     {
-        PlayEffect(2);
+        if (audioClips == null || audioClips.Length <= 2 || audioClips[2] == null)
+        {
+            Debug.LogWarning("No sound effect is assigned for index 2.", this);
+            return;
+        }
+
+        if (diceRollSource == null)
+        {
+            diceRollSource = gameObject.AddComponent<AudioSource>();
+            diceRollSource.playOnAwake = false;
+            diceRollSource.spatialBlend = 0f;
+        }
+
+        diceRollSource.volume = effectsSource.volume;
+        diceRollSource.clip = audioClips[2];
+        diceRollSource.Play();
+    }
+
+    public void StopDice()
+    {
+        if (diceRollSource != null)
+        {
+            diceRollSource.Stop();
+        }
     }
 
     public void SetVolume(float volume)
@@ -46,6 +71,11 @@ public class Soundeffects : MonoBehaviour
         if (effectsSource != null)
         {
             effectsSource.volume = Mathf.Clamp01(volume);
+        }
+
+        if (diceRollSource != null)
+        {
+            diceRollSource.volume = Mathf.Clamp01(volume);
         }
     }
 

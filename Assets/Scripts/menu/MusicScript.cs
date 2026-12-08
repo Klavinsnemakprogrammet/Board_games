@@ -3,33 +3,68 @@ using UnityEngine;
 [RequireComponent(typeof(AudioSource))]
 public class MusicScript : MonoBehaviour
 {
+    private static MusicScript activePlayer;
+
     [SerializeField] private AudioClip[] songs;
 
     private AudioSource musicSource;
     private int currentSongIndex = -1;
 
+    public static MusicScript ActivePlayer => activePlayer;
+
     private void Awake()
     {
         musicSource = GetComponent<AudioSource>();
+        if (activePlayer != null && activePlayer != this)
+        {
+            enabled = false;
+            return;
+        }
+
+        activePlayer = this;
         musicSource.loop = false;
         SetVolume(GameAudioSettings.MusicVolume);
     }
 
     private void Start()
     {
+        if (activePlayer != this)
+        {
+            return;
+        }
+
         PlayNextSong();
     }
 
     private void Update()
     {
+        if (activePlayer != this)
+        {
+            return;
+        }
+
         if (!musicSource.isPlaying)
         {
             PlayNextSong();
         }
     }
 
+    private void OnDestroy()
+    {
+        if (activePlayer == this)
+        {
+            activePlayer = null;
+        }
+    }
+
     public void SetVolume(float volume)
     {
+        if (activePlayer != null && activePlayer != this)
+        {
+            activePlayer.SetVolume(volume);
+            return;
+        }
+
         if (musicSource != null)
         {
             musicSource.volume = Mathf.Clamp01(volume);
@@ -38,11 +73,23 @@ public class MusicScript : MonoBehaviour
 
     public void SkipSong()
     {
+        if (activePlayer != null && activePlayer != this)
+        {
+            activePlayer.SkipSong();
+            return;
+        }
+
         PlayNextSong();
     }
 
     public void PlayPreviousSong()
     {
+        if (activePlayer != null && activePlayer != this)
+        {
+            activePlayer.PlayPreviousSong();
+            return;
+        }
+
         PlaySong(-1);
     }
 

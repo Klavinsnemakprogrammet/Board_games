@@ -16,6 +16,8 @@ public class SettingsAudioController : MonoBehaviour
     [SerializeField] private MusicScript musicPlayer;
 
     private List<DisplayResolution> availableResolutions;
+    private MusicScript CurrentMusicPlayer =>
+        MusicScript.ActivePlayer != null ? MusicScript.ActivePlayer : musicPlayer;
 
     private void Start()
     {
@@ -52,13 +54,13 @@ public class SettingsAudioController : MonoBehaviour
         InitializeResolutionDropdown();
         InitializeQualityDropdown();
 
-        if (musicPlayer == null)
+        if (CurrentMusicPlayer == null)
         {
             Debug.LogError("The background music player has not been assigned.", this);
         }
         else
         {
-            musicPlayer.SetVolume(GameAudioSettings.MusicVolume);
+            CurrentMusicPlayer.SetVolume(GameAudioSettings.MusicVolume);
         }
 
         if (skipSongButton == null)
@@ -123,9 +125,9 @@ public class SettingsAudioController : MonoBehaviour
     private void SetMusicVolume(float volume)
     {
         GameAudioSettings.SetMusicVolume(volume);
-        if (musicPlayer != null)
+        if (CurrentMusicPlayer != null)
         {
-            musicPlayer.SetVolume(volume);
+            CurrentMusicPlayer.SetVolume(volume);
         }
     }
 
@@ -285,17 +287,17 @@ public class SettingsAudioController : MonoBehaviour
 
     private void SkipSong()
     {
-        if (musicPlayer != null)
+        if (CurrentMusicPlayer != null)
         {
-            musicPlayer.SkipSong();
+            CurrentMusicPlayer.SkipSong();
         }
     }
 
     private void PlayPreviousSong()
     {
-        if (musicPlayer != null)
+        if (CurrentMusicPlayer != null)
         {
-            musicPlayer.PlayPreviousSong();
+            CurrentMusicPlayer.PlayPreviousSong();
         }
     }
 

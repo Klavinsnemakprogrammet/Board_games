@@ -37,7 +37,6 @@ public class SideDetectorScript : MonoBehaviour
             return;
         }
 
-        diceRollScript.isLanded = true;
-        diceRollScript.diceFaceNumb = other.name;
+        diceRollScript.MarkLanded(other.name);
     }
 }

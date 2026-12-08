@@ -1,12 +1,27 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using Unity.VisualScripting;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 public class SceneChangeScript : MonoBehaviour
 {
+    private const string GameplaySceneName = "Circus";
+    private static SceneChangeScript gameplaySceneChangeScript;
+    private static Scene gameplayScene;
+    private static FadeScript gameplayFadeScript;
+    private static Camera[] gameplayCameras;
+    private static bool[] gameplayCameraEnabledStates;
+    private static Canvas[] gameplayCanvases;
+    private static bool[] gameplayCanvasEnabledStates;
+    private static EventSystem[] gameplayEventSystems;
+    private static bool[] gameplayEventSystemEnabledStates;
+    private static float gameplayTimeScale;
+    private static bool returningToGameplay;
+
     public SaveLoadScript saveLoadScript;
     public FadeScript fadeScript;
 
@@ -63,16 +78,28 @@ public class SceneChangeScript : MonoBehaviour
 
     public void LoadSettings()
     {
-        StartCoroutine(LoadSceneAfterFade("SettingsScene"));
+        StartCoroutine(LoadAuxiliaryScene("SettingsScene"));
     }
 
     public void LoadLeaderboard()
     {
-        StartCoroutine(LoadSceneAfterFade("LeaderboardScene"));
+        StartCoroutine(LoadAuxiliaryScene("LeaderboardScene"));
     }
 
     public void LoadMainMenu()
     {
+        if (returningToGameplay)
+        {
+            if (gameplaySceneChangeScript == null)
+            {
+                Debug.LogError("Cannot return to gameplay because its SceneChangeScript is unavailable.", this);
+                return;
+            }
+
+            gameplaySceneChangeScript.StartCoroutine(gameplaySceneChangeScript.ReturnToGameplay(fadeScript));
+            return;
+        }
+
         StartCoroutine(LoadSceneAfterFade("MainMenu"));
     }
 
@@ -142,6 +169,178 @@ public class SceneChangeScript : MonoBehaviour
 
         yield return fadeScript.FadeOut(0.3f);
         SceneManager.LoadScene(sceneName);
+    }
+
+    private IEnumerator LoadAuxiliaryScene(string sceneName)
+    {
+        if (fadeScript == null)
+        {
+            Debug.LogError("Cannot load the scene because no FadeScript is assigned.", this);
+            yield break;
+        }
+
+        yield return fadeScript.FadeOut(0.3f);
+        Scene currentScene = SceneManager.GetActiveScene();
+        if (currentScene.name != GameplaySceneName)
+        {
+            SceneManager.LoadScene(sceneName, LoadSceneMode.Single);
+            yield break;
+        }
+
+        StoreGameplayState(currentScene);
+        SetGameplayVisible(false);
+        Time.timeScale = 0f;
+
+        AsyncOperation loadOperation = SceneManager.LoadSceneAsync(sceneName, LoadSceneMode.Additive);
+        if (loadOperation == null)
+        {
+            Debug.LogError($"Could not start loading scene '{sceneName}'.", this);
+            RestoreGameplayState();
+            returningToGameplay = false;
+            yield break;
+        }
+
+        yield return loadOperation;
+        Scene auxiliaryScene = SceneManager.GetSceneByName(sceneName);
+        if (!auxiliaryScene.IsValid() || !auxiliaryScene.isLoaded)
+        {
+            Debug.LogError($"Scene '{sceneName}' did not load.", this);
+            RestoreGameplayState();
+            returningToGameplay = false;
+            yield break;
+        }
+
+        if (!SceneManager.SetActiveScene(auxiliaryScene))
+        {
+            Debug.LogError($"Could not make scene '{sceneName}' active.", this);
+            yield return SceneManager.UnloadSceneAsync(auxiliaryScene);
+            RestoreGameplayState();
+            returningToGameplay = false;
+        }
+    }
+
+    private IEnumerator ReturnToGameplay(FadeScript auxiliaryFadeScript)
+    {
+        if (auxiliaryFadeScript == null)
+        {
+            Debug.LogError("Cannot return to gameplay because no FadeScript is assigned.", this);
+            yield break;
+        }
+
+        if (!gameplayScene.IsValid() || !gameplayScene.isLoaded)
+        {
+            Debug.LogError("Cannot return to gameplay because the gameplay scene is no longer loaded.", this);
+            returningToGameplay = false;
+            yield break;
+        }
+
+        yield return auxiliaryFadeScript.FadeOut(0.3f);
+        Scene auxiliaryScene = SceneManager.GetActiveScene();
+        if (!SceneManager.SetActiveScene(gameplayScene))
+        {
+            Debug.LogError("Could not make the gameplay scene active.", this);
+            yield break;
+        }
+
+        AsyncOperation unloadOperation = SceneManager.UnloadSceneAsync(auxiliaryScene);
+        if (unloadOperation == null)
+        {
+            Debug.LogError($"Could not unload scene '{auxiliaryScene.name}'.", this);
+            yield break;
+        }
+
+        yield return unloadOperation;
+        RestoreGameplayState();
+        returningToGameplay = false;
+    }
+
+    private void StoreGameplayState(Scene scene)
+    {
+        gameplaySceneChangeScript = this;
+        gameplayScene = scene;
+        gameplayFadeScript = fadeScript;
+        gameplayTimeScale = Time.timeScale;
+
+        GameObject[] rootObjects = scene.GetRootGameObjects();
+        gameplayCameras = GetSceneComponents<Camera>(rootObjects);
+        gameplayCameraEnabledStates = new bool[gameplayCameras.Length];
+        for (int i = 0; i < gameplayCameras.Length; i++)
+        {
+            gameplayCameraEnabledStates[i] = gameplayCameras[i].enabled;
+        }
+
+        gameplayCanvases = GetSceneComponents<Canvas>(rootObjects);
+        gameplayCanvasEnabledStates = new bool[gameplayCanvases.Length];
+        for (int i = 0; i < gameplayCanvases.Length; i++)
+        {
+            gameplayCanvasEnabledStates[i] = gameplayCanvases[i].enabled;
+        }
+
+        gameplayEventSystems = GetSceneComponents<EventSystem>(rootObjects);
+        gameplayEventSystemEnabledStates = new bool[gameplayEventSystems.Length];
+        for (int i = 0; i < gameplayEventSystems.Length; i++)
+        {
+            gameplayEventSystemEnabledStates[i] = gameplayEventSystems[i].enabled;
+        }
+
+        returningToGameplay = true;
+    }
+
+    private static T[] GetSceneComponents<T>(GameObject[] rootObjects) where T : Component
+    {
+        List<T> components = new List<T>();
+        foreach (GameObject rootObject in rootObjects)
+        {
+            components.AddRange(rootObject.GetComponentsInChildren<T>(true));
+        }
+
+        return components.ToArray();
+    }
+
+    private static void SetGameplayVisible(bool isVisible)
+    {
+        if (gameplayCameras != null)
+        {
+            for (int i = 0; i < gameplayCameras.Length; i++)
+            {
+                if (gameplayCameras[i] != null)
+                {
+                    gameplayCameras[i].enabled = isVisible && gameplayCameraEnabledStates[i];
+                }
+            }
+        }
+
+        if (gameplayCanvases != null)
+        {
+            for (int i = 0; i < gameplayCanvases.Length; i++)
+            {
+                if (gameplayCanvases[i] != null)
+                {
+                    gameplayCanvases[i].enabled = isVisible && gameplayCanvasEnabledStates[i];
+                }
+            }
+        }
+
+        if (gameplayEventSystems != null)
+        {
+            for (int i = 0; i < gameplayEventSystems.Length; i++)
+            {
+                if (gameplayEventSystems[i] != null)
+                {
+                    gameplayEventSystems[i].enabled = isVisible && gameplayEventSystemEnabledStates[i];
+                }
+            }
+        }
+    }
+
+    private static void RestoreGameplayState()
+    {
+        SetGameplayVisible(true);
+        Time.timeScale = gameplayTimeScale;
+        if (gameplayFadeScript != null)
+        {
+            gameplaySceneChangeScript.StartCoroutine(gameplayFadeScript.FadeIn(0.3f));
+        }
     }
 
     IEnumerator Exit()

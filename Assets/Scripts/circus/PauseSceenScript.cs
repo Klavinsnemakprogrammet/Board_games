@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public class PauseSceenScript : MonoBehaviour
 {
@@ -28,6 +29,11 @@ public class PauseSceenScript : MonoBehaviour
 
     private void Update()
     {
+        if (SceneManager.GetActiveScene().name != "Circus")
+        {
+            return;
+        }
+
         if (Input.GetKeyDown(KeyCode.Escape))
         {
             TogglePause();
