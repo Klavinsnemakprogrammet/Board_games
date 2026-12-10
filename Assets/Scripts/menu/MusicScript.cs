@@ -22,6 +22,7 @@ public class MusicScript : MonoBehaviour
         }
 
         activePlayer = this;
+        DontDestroyOnLoad(gameObject);
         musicSource.loop = false;
         SetVolume(GameAudioSettings.MusicVolume);
     }
