@@ -9,24 +9,22 @@ public static class CheckersSceneBuilder
 {
     private const string ScenePath = "Assets/Scenes/Checkers.unity";
     private const string AssetFolder = "Assets/Checkers";
-    private const string LightTilePath =
-        "Assets/2D_Blocks_DevilsWorkShop_v04-1/Prefabs/isometric_0001.prefab";
-    private const string DarkTilePath =
-        "Assets/2D_Blocks_DevilsWorkShop_v04-1/Prefabs/isometric_0050.prefab";
+    private const string MaterialFolder = AssetFolder + "/Materials";
 
-    private const int BoardSize = 8;
-    private const int FrameSize = 1;
-    private const float TileScale = 0.1f;
-    private const float TileHalfWidth = 4.32f;
-    private const float TileHalfHeight = 2.48f;
+    private const int BoardSize = CheckersBoardLayout.BoardSize;
 
     private const string WarriorIdleClipPath = "Assets/Animation/Sprites/Warrior1Idle.anim";
     private const string FallenAngelIdleClipPath = "Assets/Animation/Sprites/FallenAngel1S.anim";
     private const string ShadowSpritePath = AssetFolder + "/CheckersTokenIvory.png";
 
+    // Colours taken from the purple and yellow 2D block tiles.
+    private static readonly Color DarkSquareColor = new Color32(104, 46, 146, 255);
+    private static readonly Color LightSquareColor = new Color32(196, 196, 64, 255);
+    private static readonly Color FrameColor = new Color32(72, 52, 104, 255);
+
     // World-space height of a character sprite (the whole image, padding included).
-    private const float PieceHeight = 1.1f;
-    // How far the sprite's centre sits above the tile centre, as a fraction of PieceHeight,
+    private const float PieceHeight = 1.5f;
+    // How far the sprite's centre sits above the square, as a fraction of PieceHeight,
     // so the character's feet land on the square.
     private const float PieceLift = 0.3f;
 
@@ -40,11 +38,10 @@ public static class CheckersSceneBuilder
             return;
         }
 
-        GameObject lightPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(LightTilePath);
-        GameObject darkPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(DarkTilePath);
-        if (lightPrefab == null || darkPrefab == null)
+        Camera camera = Object.FindFirstObjectByType<Camera>();
+        if (camera == null)
         {
-            Debug.LogError("Could not load the 2D Blocks tile prefabs for the Checkers board.");
+            Debug.LogError("The Checkers scene needs a camera.");
             return;
         }
 
@@ -55,42 +52,43 @@ public static class CheckersSceneBuilder
         }
 
         GameObject board = new GameObject("Checkers Board");
-        GameObject tiles = new GameObject("Board Tiles");
+        GameObject squares = new GameObject("Board Squares");
         GameObject pieces = new GameObject("Starting Pieces");
-        tiles.transform.SetParent(board.transform);
-        pieces.transform.SetParent(board.transform);
+        squares.transform.SetParent(board.transform, false);
+        pieces.transform.SetParent(board.transform, false);
 
-        float boardCenterOffset = GetBoardCenterOffset();
-        int tileCount = BoardSize + FrameSize * 2;
+        Material darkMaterial = GetOrCreateMaterial("Checkers Dark Square", DarkSquareColor);
+        Material lightMaterial = GetOrCreateMaterial("Checkers Light Square", LightSquareColor);
+        Material frameMaterial = GetOrCreateMaterial("Checkers Frame", FrameColor);
 
-        for (int row = 0; row < tileCount; row++)
+        // The base slab, including the border round the squares.
+        float boardWidth = BoardSize * CheckersBoardLayout.SquareSize +
+            CheckersBoardLayout.BorderWidth * 2f;
+        GameObject frame = CreateBlock(
+            "Board Frame",
+            board.transform,
+            new Vector3(0f, CheckersBoardLayout.BaseHeight * 0.5f, 0f),
+            new Vector3(boardWidth, CheckersBoardLayout.BaseHeight, boardWidth),
+            frameMaterial);
+        frame.transform.SetAsFirstSibling();
+
+        for (int row = 0; row < BoardSize; row++)
         {
-            for (int column = 0; column < tileCount; column++)
+            for (int column = 0; column < BoardSize; column++)
             {
-                bool isPlayableBoardSquare =
-                    row >= FrameSize && row < FrameSize + BoardSize &&
-                    column >= FrameSize && column < FrameSize + BoardSize;
-
-                GameObject prefab = darkPrefab;
-                if (isPlayableBoardSquare &&
-                    ((row + column) & 1) != 0)
-                {
-                    prefab = lightPrefab;
-                }
-
-                GameObject tile = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
-                tile.name = isPlayableBoardSquare
-                    ? $"Square {column - FrameSize + 1}-{row - FrameSize + 1}"
-                    : $"Frame {column}-{row}";
-                tile.transform.SetParent(tiles.transform, false);
-                tile.transform.localScale = Vector3.one * TileScale;
-                tile.transform.localPosition = GetTilePosition(row, column, boardCenterOffset);
-
-                SpriteRenderer spriteRenderer = tile.GetComponent<SpriteRenderer>();
-                if (spriteRenderer != null)
-                {
-                    spriteRenderer.sortingOrder = 20 - row - column;
-                }
+                // Dark squares are the playable ones, with a dark square in each player's
+                // bottom-left corner, like a real board.
+                bool isDark = ((row + column) & 1) == 0;
+                Vector3 top = CheckersBoardLayout.GetSquareCenter(row, column);
+                CreateBlock(
+                    $"Square {(char)('A' + column)}{row + 1}",
+                    squares.transform,
+                    top - new Vector3(0f, CheckersBoardLayout.SquareHeight * 0.5f, 0f),
+                    new Vector3(
+                        CheckersBoardLayout.SquareSize,
+                        CheckersBoardLayout.SquareHeight,
+                        CheckersBoardLayout.SquareSize),
+                    isDark ? darkMaterial : lightMaterial);
             }
         }
 
@@ -101,25 +99,25 @@ public static class CheckersSceneBuilder
             return;
         }
 
-        Camera camera = Object.FindFirstObjectByType<Camera>();
-        if (camera == null)
-        {
-            Debug.LogError("The Checkers scene needs a camera.");
-            Object.DestroyImmediate(board);
-            return;
-        }
-
-        camera.orthographic = true;
-        camera.orthographicSize = 4f;
-        camera.transform.SetPositionAndRotation(
-            new Vector3(0f, -0.5f, -15f),
-            Quaternion.identity);
+        camera.orthographic = false;
+        camera.fieldOfView = 40f;
+        camera.nearClipPlane = 0.1f;
+        camera.farClipPlane = 100f;
         camera.backgroundColor = new Color32(21, 24, 39, 255);
         camera.clearFlags = CameraClearFlags.SolidColor;
+        SetUpTurns(board, camera);
+
+        // Put the camera where the opening swing starts (Warrior side); in Play mode it
+        // swings round behind Fallen Angel, who moves first.
+        Quaternion cameraRotation = Quaternion.Euler(52f, 0f, 0f);
+        Vector3 lookAt = CheckersBoardLayout.BoardCenter + new Vector3(0f, 0f, -1.6f);
+        camera.transform.SetPositionAndRotation(
+            lookAt - cameraRotation * Vector3.forward * 13.5f,
+            cameraRotation);
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
-        Debug.Log($"Built the Checkers board with {tileCount * tileCount} block tiles and {pieceCount} pieces.");
+        Debug.Log($"Built the 3D Checkers board with {pieceCount} pieces.");
     }
 
     [MenuItem("Tools/Board Games/Place Checkers Pieces")]
@@ -154,9 +152,85 @@ public static class CheckersSceneBuilder
             return;
         }
 
+        Camera camera = Object.FindFirstObjectByType<Camera>();
+        if (camera != null)
+        {
+            SetUpTurns(board, camera);
+        }
+
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         Debug.Log($"Placed {pieceCount} Checkers pieces (Warrior1 vs FallenAngel1).");
+    }
+
+    // Adds the turn manager to the board and the orbiting controller to the camera.
+    private static void SetUpTurns(GameObject board, Camera camera)
+    {
+        CheckersTurnManager turnManager = board.GetComponent<CheckersTurnManager>();
+        if (turnManager == null)
+        {
+            turnManager = board.AddComponent<CheckersTurnManager>();
+        }
+
+        CheckersCameraController cameraController =
+            camera.GetComponent<CheckersCameraController>();
+        if (cameraController == null)
+        {
+            cameraController = camera.gameObject.AddComponent<CheckersCameraController>();
+        }
+
+        var serialized = new SerializedObject(cameraController);
+        serialized.FindProperty("turnManager").objectReferenceValue = turnManager;
+        serialized.FindProperty("board").objectReferenceValue = board.transform;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    private static GameObject CreateBlock(
+        string name,
+        Transform parent,
+        Vector3 localCenter,
+        Vector3 size,
+        Material material)
+    {
+        GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        block.name = name;
+        block.transform.SetParent(parent, false);
+        block.transform.localPosition = localCenter;
+        block.transform.localScale = size;
+        block.GetComponent<MeshRenderer>().sharedMaterial = material;
+        return block;
+    }
+
+    private static Material GetOrCreateMaterial(string name, Color color)
+    {
+        Directory.CreateDirectory(MaterialFolder);
+        string path = $"{MaterialFolder}/{name}.mat";
+        Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material == null)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Standard");
+            }
+
+            material = new Material(shader);
+            AssetDatabase.CreateAsset(material, path);
+        }
+
+        material.color = color;
+        if (material.HasProperty("_BaseColor"))
+        {
+            material.SetColor("_BaseColor", color);
+        }
+
+        if (material.HasProperty("_Smoothness"))
+        {
+            material.SetFloat("_Smoothness", 0.2f);
+        }
+
+        EditorUtility.SetDirty(material);
+        return material;
     }
 
     // Returns the number of pieces placed, or -1 if the sprites couldn't be loaded.
@@ -176,7 +250,6 @@ public static class CheckersSceneBuilder
             shadowSprite = CreateTokenSprite(ShadowSpritePath, new Color32(232, 224, 199, 255));
         }
 
-        float boardCenterOffset = GetBoardCenterOffset();
         int pieceCount = 0;
         for (int row = 0; row < BoardSize; row++)
         {
@@ -188,24 +261,15 @@ public static class CheckersSceneBuilder
                     continue;
                 }
 
-                // Player 1 (Warrior1) starts on the near rows, player 2 (FallenAngel1) on the far rows.
+                // Warrior1 starts on rows 1-3, FallenAngel1 on rows 6-8.
                 bool isWarrior = row < 3;
-                Vector3 tilePosition = GetTilePosition(
-                    row + FrameSize,
-                    column + FrameSize,
-                    boardCenterOffset);
-                Vector3 squareCenter = new Vector3(
-                    tilePosition.x,
-                    tilePosition.y + TileHalfHeight * TileScale,
-                    -0.1f);
-
                 CreatePiece(
                     parent,
                     isWarrior ? CheckersTeam.Warrior : CheckersTeam.FallenAngel,
                     isWarrior ? warriorFrames : angelFrames,
                     isWarrior ? warriorFps : angelFps,
                     shadowSprite,
-                    squareCenter,
+                    CheckersBoardLayout.GetSquareCenter(row, column),
                     row,
                     column,
                     ++pieceCount);
@@ -244,20 +308,6 @@ public static class CheckersSceneBuilder
         return new Sprite[0];
     }
 
-    private static float GetBoardCenterOffset()
-    {
-        return -((BoardSize + FrameSize * 2 - 1) * TileHalfHeight +
-            TileHalfHeight) * TileScale;
-    }
-
-    private static Vector3 GetTilePosition(int row, int column, float boardCenterOffset)
-    {
-        return new Vector3(
-            (column - row) * TileHalfWidth * TileScale,
-            (column + row) * TileHalfHeight * TileScale + boardCenterOffset,
-            0f);
-    }
-
     private static void CreatePiece(
         Transform parent,
         CheckersTeam team,
@@ -270,8 +320,6 @@ public static class CheckersSceneBuilder
         int number)
     {
         string teamName = team == CheckersTeam.Warrior ? "Warrior" : "Fallen Angel";
-        // Squares further up the screen are further away, so they draw behind nearer ones.
-        int sortingOrder = 1000 - (row + column) * 10;
 
         GameObject piece = new GameObject($"{teamName} Piece {number}");
         piece.transform.SetParent(parent, false);
@@ -279,16 +327,19 @@ public static class CheckersSceneBuilder
 
         if (shadowSprite != null)
         {
+            // A soft dark circle lying flat on the square.
             GameObject shadow = new GameObject("Shadow");
             shadow.transform.SetParent(piece.transform, false);
-            shadow.transform.localPosition = new Vector3(0f, -0.02f, 0.01f);
-            shadow.transform.localScale = new Vector3(0.45f, 0.24f, 1f);
+            shadow.transform.localPosition = new Vector3(0f, 0.01f, 0f);
+            shadow.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            shadow.transform.localScale = Vector3.one * 0.7f;
             SpriteRenderer shadowRenderer = shadow.AddComponent<SpriteRenderer>();
             shadowRenderer.sprite = shadowSprite;
-            shadowRenderer.color = new Color(0f, 0f, 0f, 0.35f);
-            shadowRenderer.sortingOrder = sortingOrder - 1;
+            shadowRenderer.color = new Color(0f, 0f, 0f, 0.4f);
+            shadowRenderer.sortingOrder = -1;
         }
 
+        // The character stands upright; CheckersPiece turns it to face the camera.
         GameObject bodyObject = new GameObject("Body");
         bodyObject.transform.SetParent(piece.transform, false);
         bodyObject.transform.localPosition = new Vector3(0f, PieceHeight * PieceLift, 0f);
@@ -296,7 +347,6 @@ public static class CheckersSceneBuilder
         bodyObject.transform.localScale = Vector3.one * (PieceHeight / spriteHeight);
         SpriteRenderer body = bodyObject.AddComponent<SpriteRenderer>();
         body.sprite = frames[0];
-        body.sortingOrder = sortingOrder;
 
         CheckersPiece checkersPiece = piece.AddComponent<CheckersPiece>();
         checkersPiece.Configure(team, row, column, body, frames, framesPerSecond);
