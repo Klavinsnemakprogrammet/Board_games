@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -18,6 +19,16 @@ public static class CheckersSceneBuilder
     private const float TileScale = 0.1f;
     private const float TileHalfWidth = 4.32f;
     private const float TileHalfHeight = 2.48f;
+
+    private const string WarriorIdleClipPath = "Assets/Animation/Sprites/Warrior1Idle.anim";
+    private const string FallenAngelIdleClipPath = "Assets/Animation/Sprites/FallenAngel1S.anim";
+    private const string ShadowSpritePath = AssetFolder + "/CheckersTokenIvory.png";
+
+    // World-space height of a character sprite (the whole image, padding included).
+    private const float PieceHeight = 1.1f;
+    // How far the sprite's centre sits above the tile centre, as a fraction of PieceHeight,
+    // so the character's feet land on the square.
+    private const float PieceLift = 0.3f;
 
     [MenuItem("Tools/Board Games/Build Checkers Scene")]
     private static void BuildScene()
@@ -49,21 +60,7 @@ public static class CheckersSceneBuilder
         tiles.transform.SetParent(board.transform);
         pieces.transform.SetParent(board.transform);
 
-        Sprite redToken = CreateTokenSprite(
-            $"{AssetFolder}/CheckersTokenRed.png",
-            new Color32(205, 59, 70, 255));
-        Sprite ivoryToken = CreateTokenSprite(
-            $"{AssetFolder}/CheckersTokenIvory.png",
-            new Color32(232, 224, 199, 255));
-        if (redToken == null || ivoryToken == null)
-        {
-            Object.DestroyImmediate(board);
-            Debug.LogError("Could not create the Checkers piece sprites.");
-            return;
-        }
-
-        float boardCenterOffset = -((BoardSize + FrameSize * 2 - 1) * TileHalfHeight +
-            TileHalfHeight) * TileScale;
+        float boardCenterOffset = GetBoardCenterOffset();
         int tileCount = BoardSize + FrameSize * 2;
 
         for (int row = 0; row < tileCount; row++)
@@ -97,32 +94,11 @@ public static class CheckersSceneBuilder
             }
         }
 
-        int pieceCount = 0;
-        for (int row = 0; row < BoardSize; row++)
+        int pieceCount = PlacePieces(pieces.transform);
+        if (pieceCount < 0)
         {
-            for (int column = 0; column < BoardSize; column++)
-            {
-                if (((row + column) & 1) != 0 ||
-                    (row >= 3 && row <= 4))
-                {
-                    continue;
-                }
-
-                bool isRed = row < 3;
-                Sprite token = isRed ? redToken : ivoryToken;
-                int boardRow = row + FrameSize;
-                int boardColumn = column + FrameSize;
-                Vector3 tilePosition = GetTilePosition(
-                    boardRow,
-                    boardColumn,
-                    boardCenterOffset);
-                Vector3 piecePosition = new Vector3(
-                    tilePosition.x,
-                    tilePosition.y + TileHalfHeight * TileScale,
-                    -0.1f);
-
-                CreatePiece(pieces.transform, token, piecePosition, pieceCount++, isRed);
-            }
+            Object.DestroyImmediate(board);
+            return;
         }
 
         Camera camera = Object.FindFirstObjectByType<Camera>();
@@ -146,6 +122,134 @@ public static class CheckersSceneBuilder
         Debug.Log($"Built the Checkers board with {tileCount * tileCount} block tiles and {pieceCount} pieces.");
     }
 
+    [MenuItem("Tools/Board Games/Place Checkers Pieces")]
+    private static void RebuildPieces()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != ScenePath)
+        {
+            Debug.LogError($"Open '{ScenePath}' before placing the Checkers pieces.");
+            return;
+        }
+
+        GameObject board = GameObject.Find("Checkers Board");
+        if (board == null)
+        {
+            Debug.LogError("No 'Checkers Board' in the scene. Run Tools/Board Games/Build Checkers Scene first.");
+            return;
+        }
+
+        Transform oldPieces = board.transform.Find("Starting Pieces");
+        if (oldPieces != null)
+        {
+            Object.DestroyImmediate(oldPieces.gameObject);
+        }
+
+        GameObject pieces = new GameObject("Starting Pieces");
+        pieces.transform.SetParent(board.transform, false);
+
+        int pieceCount = PlacePieces(pieces.transform);
+        if (pieceCount < 0)
+        {
+            return;
+        }
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log($"Placed {pieceCount} Checkers pieces (Warrior1 vs FallenAngel1).");
+    }
+
+    // Returns the number of pieces placed, or -1 if the sprites couldn't be loaded.
+    private static int PlacePieces(Transform parent)
+    {
+        Sprite[] warriorFrames = LoadClipSprites(WarriorIdleClipPath, out float warriorFps);
+        Sprite[] angelFrames = LoadClipSprites(FallenAngelIdleClipPath, out float angelFps);
+        if (warriorFrames.Length == 0 || angelFrames.Length == 0)
+        {
+            Debug.LogError("Could not load the Warrior1 / FallenAngel1 idle sprites for the Checkers pieces.");
+            return -1;
+        }
+
+        Sprite shadowSprite = AssetDatabase.LoadAssetAtPath<Sprite>(ShadowSpritePath);
+        if (shadowSprite == null)
+        {
+            shadowSprite = CreateTokenSprite(ShadowSpritePath, new Color32(232, 224, 199, 255));
+        }
+
+        float boardCenterOffset = GetBoardCenterOffset();
+        int pieceCount = 0;
+        for (int row = 0; row < BoardSize; row++)
+        {
+            for (int column = 0; column < BoardSize; column++)
+            {
+                if (((row + column) & 1) != 0 ||
+                    (row >= 3 && row <= 4))
+                {
+                    continue;
+                }
+
+                // Player 1 (Warrior1) starts on the near rows, player 2 (FallenAngel1) on the far rows.
+                bool isWarrior = row < 3;
+                Vector3 tilePosition = GetTilePosition(
+                    row + FrameSize,
+                    column + FrameSize,
+                    boardCenterOffset);
+                Vector3 squareCenter = new Vector3(
+                    tilePosition.x,
+                    tilePosition.y + TileHalfHeight * TileScale,
+                    -0.1f);
+
+                CreatePiece(
+                    parent,
+                    isWarrior ? CheckersTeam.Warrior : CheckersTeam.FallenAngel,
+                    isWarrior ? warriorFrames : angelFrames,
+                    isWarrior ? warriorFps : angelFps,
+                    shadowSprite,
+                    squareCenter,
+                    row,
+                    column,
+                    ++pieceCount);
+            }
+        }
+
+        return pieceCount;
+    }
+
+    private static Sprite[] LoadClipSprites(string clipPath, out float framesPerSecond)
+    {
+        framesPerSecond = 12f;
+        AnimationClip clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(clipPath);
+        if (clip == null)
+        {
+            return new Sprite[0];
+        }
+
+        foreach (EditorCurveBinding binding in AnimationUtility.GetObjectReferenceCurveBindings(clip))
+        {
+            if (binding.propertyName != "m_Sprite")
+            {
+                continue;
+            }
+
+            ObjectReferenceKeyframe[] keys = AnimationUtility.GetObjectReferenceCurve(clip, binding);
+            Sprite[] frames = keys.Select(key => key.value as Sprite).Where(s => s != null).ToArray();
+            if (frames.Length > 0 && clip.length > 0f)
+            {
+                framesPerSecond = frames.Length / clip.length;
+            }
+
+            return frames;
+        }
+
+        return new Sprite[0];
+    }
+
+    private static float GetBoardCenterOffset()
+    {
+        return -((BoardSize + FrameSize * 2 - 1) * TileHalfHeight +
+            TileHalfHeight) * TileScale;
+    }
+
     private static Vector3 GetTilePosition(int row, int column, float boardCenterOffset)
     {
         return new Vector3(
@@ -156,29 +260,46 @@ public static class CheckersSceneBuilder
 
     private static void CreatePiece(
         Transform parent,
-        Sprite sprite,
-        Vector3 position,
-        int index,
-        bool isRed)
+        CheckersTeam team,
+        Sprite[] frames,
+        float framesPerSecond,
+        Sprite shadowSprite,
+        Vector3 squareCenter,
+        int row,
+        int column,
+        int number)
     {
-        GameObject shadow = new GameObject($"Piece Shadow {index + 1}");
-        shadow.transform.SetParent(parent, false);
-        shadow.transform.localPosition = position + new Vector3(0f, -0.035f, 0.02f);
-        shadow.transform.localScale = Vector3.one * 0.45f;
-        SpriteRenderer shadowRenderer = shadow.AddComponent<SpriteRenderer>();
-        shadowRenderer.sprite = sprite;
-        shadowRenderer.color = new Color(0f, 0f, 0f, 0.38f);
-        shadowRenderer.sortingOrder = 99;
+        string teamName = team == CheckersTeam.Warrior ? "Warrior" : "Fallen Angel";
+        // Squares further up the screen are further away, so they draw behind nearer ones.
+        int sortingOrder = 1000 - (row + column) * 10;
 
-        GameObject piece = new GameObject(isRed
-            ? $"Red Checker {index + 1}"
-            : $"Ivory Checker {index + 1}");
+        GameObject piece = new GameObject($"{teamName} Piece {number}");
         piece.transform.SetParent(parent, false);
-        piece.transform.localPosition = position;
-        piece.transform.localScale = Vector3.one * 0.45f;
-        SpriteRenderer pieceRenderer = piece.AddComponent<SpriteRenderer>();
-        pieceRenderer.sprite = sprite;
-        pieceRenderer.sortingOrder = 100;
+        piece.transform.localPosition = squareCenter;
+
+        if (shadowSprite != null)
+        {
+            GameObject shadow = new GameObject("Shadow");
+            shadow.transform.SetParent(piece.transform, false);
+            shadow.transform.localPosition = new Vector3(0f, -0.02f, 0.01f);
+            shadow.transform.localScale = new Vector3(0.45f, 0.24f, 1f);
+            SpriteRenderer shadowRenderer = shadow.AddComponent<SpriteRenderer>();
+            shadowRenderer.sprite = shadowSprite;
+            shadowRenderer.color = new Color(0f, 0f, 0f, 0.35f);
+            shadowRenderer.sortingOrder = sortingOrder - 1;
+        }
+
+        GameObject bodyObject = new GameObject("Body");
+        bodyObject.transform.SetParent(piece.transform, false);
+        bodyObject.transform.localPosition = new Vector3(0f, PieceHeight * PieceLift, 0f);
+        float spriteHeight = frames[0].bounds.size.y;
+        bodyObject.transform.localScale = Vector3.one * (PieceHeight / spriteHeight);
+        SpriteRenderer body = bodyObject.AddComponent<SpriteRenderer>();
+        body.sprite = frames[0];
+        body.sortingOrder = sortingOrder;
+
+        CheckersPiece checkersPiece = piece.AddComponent<CheckersPiece>();
+        checkersPiece.Configure(team, row, column, body, frames, framesPerSecond);
     }
 
     private static Sprite CreateTokenSprite(string assetPath, Color32 faceColor)
