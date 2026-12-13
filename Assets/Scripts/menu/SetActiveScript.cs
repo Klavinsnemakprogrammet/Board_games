@@ -6,6 +6,12 @@ public class SetActiveScript : MonoBehaviour
     public GameObject window2;
     public void ToggleActiveAdterDelay(float delay)
     {
+        // Already hidden (e.g. a second click while it was switching): nothing to toggle.
+        if (!isActiveAndEnabled)
+        {
+            return;
+        }
+
         StartCoroutine(ToggleActiveCoroutine(delay));
     }
     private IEnumerator ToggleActiveCoroutine(float delay)

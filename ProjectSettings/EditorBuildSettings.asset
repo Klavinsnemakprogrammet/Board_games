@@ -17,6 +17,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/LeaderboardScene.unity
     guid: 572b2130290c14974a3f95f8c21e79ba
+  - enabled: 1
+    path: Assets/Scenes/Checkers.unity
+    guid: ddfd1402fd64b4d9c9d21113a24e9844
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

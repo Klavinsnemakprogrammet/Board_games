@@ -81,6 +81,11 @@ public class SceneChangeScript : MonoBehaviour
         StartCoroutine(LoadAuxiliaryScene("SettingsScene"));
     }
 
+    public void LoadCheckers()
+    {
+        StartCoroutine(LoadSceneAfterFade("Checkers"));
+    }
+
     public void LoadLeaderboard()
     {
         StartCoroutine(LoadAuxiliaryScene("LeaderboardScene"));
@@ -136,6 +141,11 @@ public class SceneChangeScript : MonoBehaviour
                     break;
                 case "settings":
                     button.onClick.AddListener(LoadSettings);
+                    break;
+                case "checkers":
+                case "checkersbutton":
+                case "playcheckers":
+                    button.onClick.AddListener(LoadCheckers);
                     break;
                 case "leaderboard":
                 case "leaderboardbutton":
