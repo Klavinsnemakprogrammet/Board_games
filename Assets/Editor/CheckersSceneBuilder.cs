@@ -12,12 +12,18 @@ public static class CheckersSceneBuilder
     private const string MaterialFolder = AssetFolder + "/Materials";
 
     private const int BoardSize = CheckersBoardLayout.BoardSize;
+    private const string TextFontPath = "Assets/Fonts/Cooper Black Regular.ttf";
 
     private const string WarriorIdleClipPath = "Assets/Animation/Sprites/Warrior1Idle.anim";
     private const string FallenAngelIdleClipPath = "Assets/Animation/Sprites/FallenAngel1S.anim";
     // Kings turn into the team's second character.
     private const string WarriorKingClipPath = "Assets/Animation/Sprites/Warrior2IdleS.anim";
     private const string FallenAngelKingClipPath = "Assets/Animation/Sprites/FallenAngel2S.anim";
+    // Played when a piece captures.
+    private const string WarriorAttackClipPath = "Assets/Animation/Sprites/Warrior1AttackS.anim";
+    private const string FallenAngelAttackClipPath = "Assets/Animation/Sprites/FallenAngel1KickS.anim";
+    private const string WarriorKingAttackClipPath = "Assets/Animation/Sprites/Warrior2Attack.anim";
+    private const string FallenAngelKingAttackClipPath = "Assets/Animation/Sprites/FallenAngel2SlashS.anim";
     private const string ShadowSpritePath = AssetFolder + "/CheckersTokenIvory.png";
 
     // Black and white squares, like a normal board.
@@ -119,7 +125,6 @@ public static class CheckersSceneBuilder
             cameraRotation);
 
         EditorSceneManager.MarkSceneDirty(scene);
-        EditorSceneManager.SaveScene(scene);
         Debug.Log($"Built the 3D Checkers board with {pieceCount} pieces.");
     }
 
@@ -162,7 +167,6 @@ public static class CheckersSceneBuilder
         }
 
         EditorSceneManager.MarkSceneDirty(scene);
-        EditorSceneManager.SaveScene(scene);
         Debug.Log($"Placed {pieceCount} Checkers pieces (Warrior1 vs FallenAngel1).");
     }
 
@@ -175,10 +179,16 @@ public static class CheckersSceneBuilder
             turnManager = board.AddComponent<CheckersTurnManager>();
         }
 
-        if (board.GetComponent<CheckersGame>() == null)
+        CheckersGame game = board.GetComponent<CheckersGame>();
+        if (game == null)
         {
-            board.AddComponent<CheckersGame>();
+            game = board.AddComponent<CheckersGame>();
         }
+
+        var serializedGame = new SerializedObject(game);
+        serializedGame.FindProperty("textFont").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<Font>(TextFontPath);
+        serializedGame.ApplyModifiedPropertiesWithoutUndo();
 
         CheckersCameraController cameraController =
             camera.GetComponent<CheckersCameraController>();
@@ -253,6 +263,16 @@ public static class CheckersSceneBuilder
             Debug.LogWarning("Could not load the Warrior2 / FallenAngel2 king sprites; kings will be tinted gold instead.");
         }
 
+        Sprite[] warriorAttack = LoadClipSprites(WarriorAttackClipPath, out float warriorAttackFps);
+        Sprite[] angelAttack = LoadClipSprites(FallenAngelAttackClipPath, out float angelAttackFps);
+        Sprite[] warriorKingAttack = LoadClipSprites(WarriorKingAttackClipPath, out float warriorKingAttackFps);
+        Sprite[] angelKingAttack = LoadClipSprites(FallenAngelKingAttackClipPath, out float angelKingAttackFps);
+        if (warriorAttack.Length == 0 || angelAttack.Length == 0 ||
+            warriorKingAttack.Length == 0 || angelKingAttack.Length == 0)
+        {
+            Debug.LogWarning("Could not load some attack animations; those pieces will capture without one.");
+        }
+
         if (warriorFrames.Length == 0 || angelFrames.Length == 0)
         {
             Debug.LogError("Could not load the Warrior1 / FallenAngel1 idle sprites for the Checkers pieces.");
@@ -285,6 +305,10 @@ public static class CheckersSceneBuilder
                     isWarrior ? warriorFps : angelFps,
                     isWarrior ? warriorKingFrames : angelKingFrames,
                     isWarrior ? warriorKingFps : angelKingFps,
+                    isWarrior ? warriorAttack : angelAttack,
+                    isWarrior ? warriorAttackFps : angelAttackFps,
+                    isWarrior ? warriorKingAttack : angelKingAttack,
+                    isWarrior ? warriorKingAttackFps : angelKingAttackFps,
                     shadowSprite,
                     CheckersBoardLayout.GetSquareCenter(row, column),
                     row,
@@ -332,6 +356,10 @@ public static class CheckersSceneBuilder
         float framesPerSecond,
         Sprite[] kingFrames,
         float kingFramesPerSecond,
+        Sprite[] attackFrames,
+        float attackFramesPerSecond,
+        Sprite[] kingAttackFrames,
+        float kingAttackFramesPerSecond,
         Sprite shadowSprite,
         Vector3 squareCenter,
         int row,
@@ -369,7 +397,8 @@ public static class CheckersSceneBuilder
 
         CheckersPiece checkersPiece = piece.AddComponent<CheckersPiece>();
         checkersPiece.Configure(
-            team, row, column, body, frames, framesPerSecond, kingFrames, kingFramesPerSecond);
+            team, row, column, body, frames, framesPerSecond, kingFrames, kingFramesPerSecond,
+            attackFrames, attackFramesPerSecond, kingAttackFrames, kingAttackFramesPerSecond);
     }
 
     private static Sprite CreateTokenSprite(string assetPath, Color32 faceColor)

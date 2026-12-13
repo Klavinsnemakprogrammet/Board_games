@@ -21,6 +21,12 @@ public class CheckersPiece : MonoBehaviour
     [Tooltip("Idle frames used once this piece becomes a king (Warrior2 / FallenAngel2).")]
     [SerializeField] private Sprite[] kingFrames;
     [SerializeField] private float kingFramesPerSecond = 12f;
+    [Tooltip("Played when this piece captures another (Warrior1 attack / FallenAngel1 kick).")]
+    [SerializeField] private Sprite[] attackFrames;
+    [SerializeField] private float attackFramesPerSecond = 25f;
+    [Tooltip("Attack used once this piece is a king (Warrior2 attack / FallenAngel2 slash).")]
+    [SerializeField] private Sprite[] kingAttackFrames;
+    [SerializeField] private float kingAttackFramesPerSecond = 25f;
     [Tooltip("How much the character leans back towards the camera. 0 = stands straight up, " +
              "1 = faces the camera fully (flat-on to the view).")]
     [Range(0f, 1f)]
@@ -29,6 +35,7 @@ public class CheckersPiece : MonoBehaviour
     private float timeOffset;
     private Camera mainCamera;
     private float bodyLift;
+    private bool attacking;
 
     public CheckersTeam Team => team;
     public int Row => row;
@@ -73,6 +80,12 @@ public class CheckersPiece : MonoBehaviour
             idleFrames = kingFrames;
             framesPerSecond = kingFramesPerSecond;
             body.sprite = kingFrames[0];
+
+            if (kingAttackFrames != null && kingAttackFrames.Length > 0)
+            {
+                attackFrames = kingAttackFrames;
+                attackFramesPerSecond = kingAttackFramesPerSecond;
+            }
         }
         else
         {
@@ -82,6 +95,26 @@ public class CheckersPiece : MonoBehaviour
         body.transform.localScale *= scale;
         bodyLift *= KingScale;
         body.color = normalColor;
+    }
+
+    // Plays the attack animation once, then goes back to idle. Use with yield return.
+    public System.Collections.IEnumerator PlayAttack()
+    {
+        if (body == null || attackFrames == null || attackFrames.Length == 0)
+        {
+            yield break;
+        }
+
+        attacking = true;
+        float duration = attackFrames.Length / Mathf.Max(attackFramesPerSecond, 1f);
+        for (float t = 0f; t < duration; t += Time.deltaTime)
+        {
+            int frame = Mathf.Min((int)(t * attackFramesPerSecond), attackFrames.Length - 1);
+            body.sprite = attackFrames[frame];
+            yield return null;
+        }
+
+        attacking = false;
     }
 
     // A piece jumped during a multi-capture fades until the move ends and it is removed.
@@ -105,7 +138,11 @@ public class CheckersPiece : MonoBehaviour
         Sprite[] frames,
         float fps,
         Sprite[] kingSprites,
-        float kingFps)
+        float kingFps,
+        Sprite[] attackSprites,
+        float attackFps,
+        Sprite[] kingAttackSprites,
+        float kingAttackFps)
     {
         team = pieceTeam;
         row = pieceRow;
@@ -115,6 +152,10 @@ public class CheckersPiece : MonoBehaviour
         framesPerSecond = fps;
         kingFrames = kingSprites;
         kingFramesPerSecond = kingFps;
+        attackFrames = attackSprites;
+        attackFramesPerSecond = attackFps;
+        kingAttackFrames = kingAttackSprites;
+        kingAttackFramesPerSecond = kingAttackFps;
     }
 
     private void Awake()
@@ -147,7 +188,7 @@ public class CheckersPiece : MonoBehaviour
             return;
         }
 
-        if (idleFrames == null || idleFrames.Length == 0)
+        if (attacking || idleFrames == null || idleFrames.Length == 0)
         {
             return;
         }

@@ -12,6 +12,10 @@ public class CheckersGame : MonoBehaviour
     [SerializeField] private float stepTime = 0.35f;
     [SerializeField] private float hopHeight = 0.5f;
 
+    [Header("On-screen text")]
+    [Tooltip("Font for the turn text at the top of the screen.")]
+    [SerializeField] private Font textFont;
+
     [Header("Square highlights")]
     [SerializeField] private Color movableColor = new Color32(150, 92, 205, 255);
     [SerializeField] private Color selectedColor = new Color32(240, 196, 80, 255);
@@ -33,10 +37,29 @@ public class CheckersGame : MonoBehaviour
     private bool gameOver;
     private string winnerName;
 
+    private CheckersWinScreen winScreen;
+
+    private string fallenAngelName = "Player 1";
+    private string warriorName = "Player 2";
+
+    // Names typed on the start game screen; shown in the turn and winner text.
+    public void SetPlayerNames(string fallenAngel, string warrior)
+    {
+        fallenAngelName = fallenAngel;
+        warriorName = warrior;
+    }
+
     private void Awake()
     {
         turns = GetComponent<CheckersTurnManager>();
         highlightBlock = new MaterialPropertyBlock();
+
+        // The win window stays hidden until someone wins.
+        winScreen = FindFirstObjectByType<CheckersWinScreen>(FindObjectsInactive.Include);
+        if (winScreen != null)
+        {
+            winScreen.Hide();
+        }
 
         foreach (CheckersPiece piece in GetComponentsInChildren<CheckersPiece>())
         {
@@ -77,8 +100,14 @@ public class CheckersGame : MonoBehaviour
         {
             // No pieces left, or every piece is stuck: the other side wins.
             gameOver = true;
-            winnerName = TeamName(CheckersRules.Opponent(team));
+            CheckersTeam winner = CheckersRules.Opponent(team);
+            winnerName = TeamName(winner);
             ClearHighlights();
+            if (winScreen != null)
+            {
+                winScreen.Show(winnerName, winner);
+            }
+
             return;
         }
 
@@ -87,7 +116,7 @@ public class CheckersGame : MonoBehaviour
 
     private void Update()
     {
-        if (busy || gameOver || !Input.GetMouseButtonDown(0))
+        if (!turns.HasStarted || busy || gameOver || !Input.GetMouseButtonDown(0))
         {
             return;
         }
@@ -139,6 +168,12 @@ public class CheckersGame : MonoBehaviour
     {
         busy = true;
         ClearHighlights();
+
+        // Swing at the piece being taken before jumping over it.
+        if (move.IsCapture)
+        {
+            yield return piece.PlayAttack();
+        }
 
         grid[move.From.x, move.From.y] = null;
         grid[move.To.x, move.To.y] = piece;
@@ -344,22 +379,37 @@ public class CheckersGame : MonoBehaviour
         return transform.TransformPoint(CheckersBoardLayout.GetSquareCenter(square.x, square.y));
     }
 
-    private static string TeamName(CheckersTeam team)
+    private string TeamName(CheckersTeam team)
     {
-        return team == CheckersTeam.Warrior ? "Warrior" : "Fallen Angel";
+        return team == CheckersTeam.Warrior ? warriorName : fallenAngelName;
     }
 
     // Simple on-screen text for whose turn it is and who won.
     private void OnGUI()
     {
+        if (!turns.HasStarted)
+        {
+            return;
+        }
+
         var style = new GUIStyle(GUI.skin.label)
         {
             fontSize = Mathf.RoundToInt(Screen.height * 0.035f),
             alignment = TextAnchor.UpperCenter,
-            fontStyle = FontStyle.Bold,
+            fontStyle = textFont != null ? FontStyle.Normal : FontStyle.Bold,
         };
+        if (textFont != null)
+        {
+            style.font = textFont;
+        }
         style.normal.textColor = Color.white;
 
+        if (gameOver && winScreen != null)
+        {
+            return;
+        }
+
+        // Fallback if the scene has no win window.
         if (gameOver)
         {
             var big = new GUIStyle(style) { fontSize = Mathf.RoundToInt(Screen.height * 0.07f) };

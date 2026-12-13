@@ -21,8 +21,25 @@ public class CheckersTurnManager : MonoBehaviour
         }
     }
 
+    public bool HasStarted { get; private set; }
+
     private void Start()
     {
+        // With a start game screen showing, wait for its Play button. Otherwise start straight away.
+        if (FindFirstObjectByType<CheckersStartScreen>() == null)
+        {
+            StartGame();
+        }
+    }
+
+    public void StartGame()
+    {
+        if (HasStarted)
+        {
+            return;
+        }
+
+        HasStarted = true;
         CurrentTeam = StartingTeam;
         TurnChanged?.Invoke(CurrentTeam);
     }
