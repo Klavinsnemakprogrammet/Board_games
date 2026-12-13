@@ -85,13 +85,24 @@ public class CheckersWinScreen : MonoBehaviour
 
     private void Restart()
     {
-        Time.timeScale = 1f;
-        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        StartCoroutine(LoadAfterFade(SceneManager.GetActiveScene().name));
     }
 
     private void GoHome()
     {
+        StartCoroutine(LoadAfterFade(MainMenuScene));
+    }
+
+    // Fades the screen out (like the other menus) before changing scene.
+    private System.Collections.IEnumerator LoadAfterFade(string sceneName)
+    {
         Time.timeScale = 1f;
-        SceneManager.LoadScene(MainMenuScene);
+        FadeScript fade = FindFirstObjectByType<FadeScript>();
+        if (fade != null)
+        {
+            yield return fade.FadeOut(0.3f);
+        }
+
+        SceneManager.LoadScene(sceneName);
     }
 }

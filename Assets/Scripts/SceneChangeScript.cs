@@ -9,7 +9,8 @@ using UnityEngine.UI;
 
 public class SceneChangeScript : MonoBehaviour
 {
-    private const string GameplaySceneName = "Circus";
+    // Scenes where Settings / Leaderboard open on top of the paused game instead of replacing it.
+    private static readonly string[] GameplaySceneNames = { "Circus", "Checkers" };
     private static SceneChangeScript gameplaySceneChangeScript;
     private static Scene gameplayScene;
     private static FadeScript gameplayFadeScript;
@@ -191,7 +192,7 @@ public class SceneChangeScript : MonoBehaviour
 
         yield return fadeScript.FadeOut(0.3f);
         Scene currentScene = SceneManager.GetActiveScene();
-        if (currentScene.name != GameplaySceneName)
+        if (System.Array.IndexOf(GameplaySceneNames, currentScene.name) < 0)
         {
             SceneManager.LoadScene(sceneName, LoadSceneMode.Single);
             yield break;

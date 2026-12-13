@@ -29,7 +29,9 @@ public class PauseSceenScript : MonoBehaviour
 
     private void Update()
     {
-        if (SceneManager.GetActiveScene().name != "Circus")
+        // Only respond while this game's scene is the one in front (not while Settings or
+        // Leaderboard is open on top of it).
+        if (SceneManager.GetActiveScene() != gameObject.scene)
         {
             return;
         }

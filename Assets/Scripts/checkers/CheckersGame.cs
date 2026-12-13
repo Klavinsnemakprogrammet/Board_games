@@ -12,6 +12,10 @@ public class CheckersGame : MonoBehaviour
     [SerializeField] private float stepTime = 0.35f;
     [SerializeField] private float hopHeight = 0.5f;
 
+    [Header("Sound")]
+    [Tooltip("Played each time a piece lands on a square.")]
+    [SerializeField] private AudioClip moveSound;
+
     [Header("On-screen text")]
     [Tooltip("Font for the turn text at the top of the screen.")]
     [SerializeField] private Font textFont;
@@ -28,6 +32,7 @@ public class CheckersGame : MonoBehaviour
     private CheckersTurnManager turns;
     private Camera mainCamera;
     private MaterialPropertyBlock highlightBlock;
+    private AudioSource moveAudio;
 
     private CheckersPiece selected;
     private List<CheckersMove> selectedMoves = new List<CheckersMove>();
@@ -53,6 +58,10 @@ public class CheckersGame : MonoBehaviour
     {
         turns = GetComponent<CheckersTurnManager>();
         highlightBlock = new MaterialPropertyBlock();
+
+        moveAudio = gameObject.AddComponent<AudioSource>();
+        moveAudio.playOnAwake = false;
+        moveAudio.spatialBlend = 0f;
 
         // The win window stays hidden until someone wins.
         winScreen = FindFirstObjectByType<CheckersWinScreen>(FindObjectsInactive.Include);
@@ -121,6 +130,14 @@ public class CheckersGame : MonoBehaviour
             return;
         }
 
+        // Paused, or clicking on a menu/button: don't move pieces underneath it.
+        if (Time.timeScale == 0f ||
+            (UnityEngine.EventSystems.EventSystem.current != null &&
+             UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject()))
+        {
+            return;
+        }
+
         if (TryGetClickedSquare(out Vector2Int square))
         {
             HandleClick(square);
@@ -180,6 +197,12 @@ public class CheckersGame : MonoBehaviour
         piece.SetSquare(move.To.x, move.To.y);
 
         yield return Slide(piece, move.From, move.To, move.IsCapture ? hopHeight : hopHeight * 0.4f);
+
+        if (moveSound != null)
+        {
+            // Uses the sound effects volume from Settings.
+            moveAudio.PlayOneShot(moveSound, GameAudioSettings.SfxVolume);
+        }
 
         if (move.IsCapture)
         {
@@ -387,7 +410,8 @@ public class CheckersGame : MonoBehaviour
     // Simple on-screen text for whose turn it is and who won.
     private void OnGUI()
     {
-        if (!turns.HasStarted)
+        // Hidden before the game starts and while paused (so it isn't drawn over the pause menu).
+        if (!turns.HasStarted || Time.timeScale == 0f)
         {
             return;
         }

@@ -98,7 +98,8 @@ public class Soundeffects : MonoBehaviour
 
     private void AttachButtonSoundEffects()
     {
-        foreach (Button button in FindObjectsByType<Button>(FindObjectsSortMode.None))
+        // Include hidden buttons too (pause menu, win window), so they have sounds when they appear.
+        foreach (Button button in FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
             EventTrigger eventTrigger = button.GetComponent<EventTrigger>();
             if (eventTrigger == null)
