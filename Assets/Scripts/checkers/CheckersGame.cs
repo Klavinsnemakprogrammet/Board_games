@@ -111,6 +111,7 @@ public class CheckersGame : MonoBehaviour
             gameOver = true;
             CheckersTeam winner = CheckersRules.Opponent(team);
             winnerName = TeamName(winner);
+            LeaderboardScript.RecordCheckersWin(winnerName);
             ClearHighlights();
             if (winScreen != null)
             {
