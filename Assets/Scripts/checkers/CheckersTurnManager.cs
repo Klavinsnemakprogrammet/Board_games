@@ -1,19 +1,25 @@
 using System;
 using UnityEngine;
 
-// Keeps track of whose turn it is. Call EndTurn() after a player finishes a move.
+// Keeps track of whose turn it is. CheckersGame calls EndTurn() when a player finishes a move.
 public class CheckersTurnManager : MonoBehaviour
 {
     // Fallen Angel always moves first.
     private const CheckersTeam StartingTeam = CheckersTeam.FallenAngel;
 
-    [Tooltip("Until moving pieces is implemented, press this key to pass the turn.")]
-    [SerializeField] private bool debugEndTurnKey = true;
-    [SerializeField] private KeyCode endTurnKey = KeyCode.Space;
-
-    public CheckersTeam CurrentTeam { get; private set; }
+    public CheckersTeam CurrentTeam { get; private set; } = StartingTeam;
 
     public event Action<CheckersTeam> TurnChanged;
+
+    private void Awake()
+    {
+        // The game rules live next to the turn manager on the board; add them if the scene
+        // was set up before they existed.
+        if (GetComponent<CheckersGame>() == null)
+        {
+            gameObject.AddComponent<CheckersGame>();
+        }
+    }
 
     private void Start()
     {
@@ -21,19 +27,9 @@ public class CheckersTurnManager : MonoBehaviour
         TurnChanged?.Invoke(CurrentTeam);
     }
 
-    private void Update()
-    {
-        if (debugEndTurnKey && Input.GetKeyDown(endTurnKey))
-        {
-            EndTurn();
-        }
-    }
-
     public void EndTurn()
     {
-        CurrentTeam = CurrentTeam == CheckersTeam.Warrior
-            ? CheckersTeam.FallenAngel
-            : CheckersTeam.Warrior;
+        CurrentTeam = CheckersRules.Opponent(CurrentTeam);
         TurnChanged?.Invoke(CurrentTeam);
     }
 }

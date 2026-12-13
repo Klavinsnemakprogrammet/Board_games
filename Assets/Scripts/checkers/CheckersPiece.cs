@@ -18,6 +18,9 @@ public class CheckersPiece : MonoBehaviour
     [SerializeField] private SpriteRenderer body;
     [SerializeField] private Sprite[] idleFrames;
     [SerializeField] private float framesPerSecond = 12f;
+    [Tooltip("Idle frames used once this piece becomes a king (Warrior2 / FallenAngel2).")]
+    [SerializeField] private Sprite[] kingFrames;
+    [SerializeField] private float kingFramesPerSecond = 12f;
     [Tooltip("How much the character leans back towards the camera. 0 = stands straight up, " +
              "1 = faces the camera fully (flat-on to the view).")]
     [Range(0f, 1f)]
@@ -32,13 +35,77 @@ public class CheckersPiece : MonoBehaviour
     public int Column => column;
     public bool IsKing => isKing;
 
+    // Kings stand a little taller than normal pieces.
+    private const float KingScale = 1.15f;
+    // Used only if no king sprites were set up.
+    private static readonly Color KingTint = new Color(1f, 0.85f, 0.35f, 1f);
+    private Color normalColor = Color.white;
+
+    public void SetSquare(int newRow, int newColumn)
+    {
+        row = newRow;
+        column = newColumn;
+    }
+
+    // A king turns into the team's other character (Warrior2 / FallenAngel2).
+    public void MakeKing()
+    {
+        if (isKing)
+        {
+            return;
+        }
+
+        isKing = true;
+        if (body == null)
+        {
+            return;
+        }
+
+        float scale = KingScale;
+        if (kingFrames != null && kingFrames.Length > 0)
+        {
+            // Keep the new character the same on-screen height as the old one (then a bit taller).
+            if (idleFrames != null && idleFrames.Length > 0)
+            {
+                scale *= idleFrames[0].bounds.size.y / kingFrames[0].bounds.size.y;
+            }
+
+            idleFrames = kingFrames;
+            framesPerSecond = kingFramesPerSecond;
+            body.sprite = kingFrames[0];
+        }
+        else
+        {
+            normalColor = KingTint;
+        }
+
+        body.transform.localScale *= scale;
+        bodyLift *= KingScale;
+        body.color = normalColor;
+    }
+
+    // A piece jumped during a multi-capture fades until the move ends and it is removed.
+    public void SetTaken(bool taken)
+    {
+        if (body == null)
+        {
+            return;
+        }
+
+        Color color = normalColor;
+        color.a = taken ? 0.35f : 1f;
+        body.color = color;
+    }
+
     public void Configure(
         CheckersTeam pieceTeam,
         int pieceRow,
         int pieceColumn,
         SpriteRenderer bodyRenderer,
         Sprite[] frames,
-        float fps)
+        float fps,
+        Sprite[] kingSprites,
+        float kingFps)
     {
         team = pieceTeam;
         row = pieceRow;
@@ -46,6 +113,8 @@ public class CheckersPiece : MonoBehaviour
         body = bodyRenderer;
         idleFrames = frames;
         framesPerSecond = fps;
+        kingFrames = kingSprites;
+        kingFramesPerSecond = kingFps;
     }
 
     private void Awake()
@@ -58,6 +127,16 @@ public class CheckersPiece : MonoBehaviour
         if (body != null)
         {
             bodyLift = body.transform.localPosition.y;
+
+            // Lets the player click on the character itself to select it.
+            if (body.GetComponent<Collider>() == null && body.sprite != null)
+            {
+                BoxCollider clickArea = body.gameObject.AddComponent<BoxCollider>();
+                Bounds bounds = body.sprite.bounds;
+                // The sprite image has empty space round the character, so use the middle part.
+                clickArea.center = bounds.center;
+                clickArea.size = new Vector3(bounds.size.x * 0.45f, bounds.size.y * 0.6f, 0.05f);
+            }
         }
     }
 

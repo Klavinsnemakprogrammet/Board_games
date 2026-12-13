@@ -15,11 +15,14 @@ public static class CheckersSceneBuilder
 
     private const string WarriorIdleClipPath = "Assets/Animation/Sprites/Warrior1Idle.anim";
     private const string FallenAngelIdleClipPath = "Assets/Animation/Sprites/FallenAngel1S.anim";
+    // Kings turn into the team's second character.
+    private const string WarriorKingClipPath = "Assets/Animation/Sprites/Warrior2IdleS.anim";
+    private const string FallenAngelKingClipPath = "Assets/Animation/Sprites/FallenAngel2S.anim";
     private const string ShadowSpritePath = AssetFolder + "/CheckersTokenIvory.png";
 
-    // Colours taken from the purple and yellow 2D block tiles.
-    private static readonly Color DarkSquareColor = new Color32(104, 46, 146, 255);
-    private static readonly Color LightSquareColor = new Color32(196, 196, 64, 255);
+    // Black and white squares, like a normal board.
+    private static readonly Color DarkSquareColor = new Color(0.08f, 0.08f, 0.08f, 1f);
+    private static readonly Color LightSquareColor = new Color(0.92f, 0.92f, 0.9f, 1f);
     private static readonly Color FrameColor = new Color32(72, 52, 104, 255);
 
     // World-space height of a character sprite (the whole image, padding included).
@@ -172,6 +175,11 @@ public static class CheckersSceneBuilder
             turnManager = board.AddComponent<CheckersTurnManager>();
         }
 
+        if (board.GetComponent<CheckersGame>() == null)
+        {
+            board.AddComponent<CheckersGame>();
+        }
+
         CheckersCameraController cameraController =
             camera.GetComponent<CheckersCameraController>();
         if (cameraController == null)
@@ -238,6 +246,13 @@ public static class CheckersSceneBuilder
     {
         Sprite[] warriorFrames = LoadClipSprites(WarriorIdleClipPath, out float warriorFps);
         Sprite[] angelFrames = LoadClipSprites(FallenAngelIdleClipPath, out float angelFps);
+        Sprite[] warriorKingFrames = LoadClipSprites(WarriorKingClipPath, out float warriorKingFps);
+        Sprite[] angelKingFrames = LoadClipSprites(FallenAngelKingClipPath, out float angelKingFps);
+        if (warriorKingFrames.Length == 0 || angelKingFrames.Length == 0)
+        {
+            Debug.LogWarning("Could not load the Warrior2 / FallenAngel2 king sprites; kings will be tinted gold instead.");
+        }
+
         if (warriorFrames.Length == 0 || angelFrames.Length == 0)
         {
             Debug.LogError("Could not load the Warrior1 / FallenAngel1 idle sprites for the Checkers pieces.");
@@ -268,6 +283,8 @@ public static class CheckersSceneBuilder
                     isWarrior ? CheckersTeam.Warrior : CheckersTeam.FallenAngel,
                     isWarrior ? warriorFrames : angelFrames,
                     isWarrior ? warriorFps : angelFps,
+                    isWarrior ? warriorKingFrames : angelKingFrames,
+                    isWarrior ? warriorKingFps : angelKingFps,
                     shadowSprite,
                     CheckersBoardLayout.GetSquareCenter(row, column),
                     row,
@@ -313,6 +330,8 @@ public static class CheckersSceneBuilder
         CheckersTeam team,
         Sprite[] frames,
         float framesPerSecond,
+        Sprite[] kingFrames,
+        float kingFramesPerSecond,
         Sprite shadowSprite,
         Vector3 squareCenter,
         int row,
@@ -349,7 +368,8 @@ public static class CheckersSceneBuilder
         body.sprite = frames[0];
 
         CheckersPiece checkersPiece = piece.AddComponent<CheckersPiece>();
-        checkersPiece.Configure(team, row, column, body, frames, framesPerSecond);
+        checkersPiece.Configure(
+            team, row, column, body, frames, framesPerSecond, kingFrames, kingFramesPerSecond);
     }
 
     private static Sprite CreateTokenSprite(string assetPath, Color32 faceColor)
